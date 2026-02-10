@@ -1,16 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Calendar, CheckCircle, Clock, Send, AlertCircle, TrendingUp } from 'lucide-react';
+import { Calendar, CheckCircle, Clock, Send, AlertCircle, TrendingUp, ChevronLeft, ChevronRight, User, Search, Filter } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { QueuedPatient, AppointmentStatus } from './queueTypes';
+import API_ENDPOINTS from '../config/api';
 
 // Helper function to safely format date
 const formatDate = (dateValue: any): string => {
   if (!dateValue) return 'Not set';
   
-  // If it's already a readable string like "2025-11-29" or "29 Nov 2025", use it
   if (typeof dateValue === 'string') {
-    // Check if it's an ISO date string
     const date = new Date(dateValue);
     if (!isNaN(date.getTime())) {
       return date.toLocaleDateString('en-IN', {
@@ -19,10 +18,8 @@ const formatDate = (dateValue: any): string => {
         year: 'numeric'
       });
     }
-    // If parsing fails, return the original string
     return dateValue;
   }
-  
   return 'Not set';
 };
 
@@ -30,14 +27,10 @@ const formatDate = (dateValue: any): string => {
 const formatTime = (timeValue: any): string => {
   if (!timeValue) return 'Not set';
   
-  // If it's a time string like "10:30 AM" or "14:30", use it directly
   if (typeof timeValue === 'string') {
-    // Check if it already looks like a time
     if (timeValue.match(/^\d{1,2}:\d{2}(\s?(AM|PM))?$/i)) {
       return timeValue;
     }
-    
-    // Try parsing as ISO date
     const date = new Date(timeValue);
     if (!isNaN(date.getTime())) {
       return date.toLocaleTimeString('en-IN', {
@@ -46,26 +39,21 @@ const formatTime = (timeValue: any): string => {
         hour12: true
       });
     }
-    
     return timeValue;
   }
-  
   return 'Not set';
 };
 
 // Helper to get a sortable date key
 const getDateKey = (dateValue: any): string => {
-  if (!dateValue) return '9999-99-99'; // Put items without date at the end
-  
+  if (!dateValue) return '9999-99-99';
   if (typeof dateValue === 'string') {
     const date = new Date(dateValue);
     if (!isNaN(date.getTime())) {
       return date.toISOString().split('T')[0];
     }
-    // Try to extract date from string
     return dateValue;
   }
-  
   return '9999-99-99';
 };
 
@@ -75,15 +63,14 @@ export function AppointmentQueueView() {
   const [error, setError] = useState<string | null>(null);
   const [selectedAppointment, setSelectedAppointment] = useState<QueuedPatient | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'booked' | 'in_progress' | 'completed'>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]); 
+  const [searchQuery, setSearchQuery] = useState('');
+  const itemsPerPage = 6; 
 
   useEffect(() => {
     fetchAppointments();
-    
-    // Listen for storage changes from other components
-    const handleStorageChange = () => {
-      fetchAppointments();
-    };
-    
+    const handleStorageChange = () => fetchAppointments();
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
@@ -91,15 +78,11 @@ export function AppointmentQueueView() {
   const fetchAppointments = async () => {
     try {
       setLoading(true);
-      // Fetch appointments from backend (authoritative)
-      const response = await fetch('http://localhost:8008/appointments');
-      if (!response.ok) {
-        throw new Error(`Failed to fetch appointments: ${response.status}`);
-      }
+      const response = await fetch(API_ENDPOINTS.APPOINTMENTS);
+      if (!response.ok) throw new Error(`Failed to fetch appointments: ${response.status}`);
       const data = await response.json();
       setAppointments(data.appointments || []);
     } catch (err) {
-      // Surface the backend failure so the UI can show an error rather than silently using localStorage
       setError(err instanceof Error ? err.message : 'Failed to load appointments from server');
     } finally {
       setLoading(false);
@@ -107,336 +90,355 @@ export function AppointmentQueueView() {
   };
 
   const pushToReception = async (appointment: QueuedPatient) => {
-    // Prevent pushing if not in 'booked' status
     if (appointment.status !== 'booked') {
       alert(`Cannot send to reception: appointment is already ${appointment.status}`);
       return;
     }
     
     try {
-      // Attempt to fetch patient's last visit from backend to pre-fill DEMOGRAPHIC data only
-      // Clinical data (complaints, history) should be fresh for each new visit
-      let patientHistory = null;
-      try {
-        const visitsResp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(appointment.patientRegistrationId)}/visits`);
-        if (visitsResp.ok) {
-          const visitsJson = await visitsResp.json();
-          if (visitsJson.visits && visitsJson.visits.length) {
-            patientHistory = visitsJson.visits[visitsJson.visits.length - 1];
-          }
-        }
-      } catch (e) {
-        console.warn('Could not load patient visits from backend:', e);
-      }
-
-      let patientDataToAdd: any = { ...appointment };
-      if (patientHistory) {
-        const stages = patientHistory.stages || {};
-        const lastReceptionData = stages.reception?.data;
-        if (lastReceptionData && lastReceptionData.patientDetails) {
-          // Only pre-fill DEMOGRAPHIC data that doesn't change between visits
-          // DO NOT copy clinical data (presentingComplaints, medicalHistory, drugHistory)
-          // Those should be fresh for each new visit
-          patientDataToAdd = {
-            ...patientDataToAdd,
-            patientDetails: {
-              ...patientDataToAdd.patientDetails || {},
-              // Demographics that stay the same
-              age: lastReceptionData.patientDetails.age || patientDataToAdd.patientDetails?.age,
-              sex: lastReceptionData.patientDetails.sex || patientDataToAdd.patientDetails?.sex,
-              bloodType: lastReceptionData.patientDetails.bloodType || patientDataToAdd.patientDetails?.bloodType,
-              allergies: lastReceptionData.patientDetails.allergies || patientDataToAdd.patientDetails?.allergies,
-              emergencyContact: lastReceptionData.patientDetails.emergencyContact || patientDataToAdd.patientDetails?.emergencyContact,
-              address: lastReceptionData.patientDetails.address || patientDataToAdd.patientDetails?.address,
-            },
-            // Clinical data: Start fresh for new visit (empty defaults)
-            presentingComplaints: {
-              complaints: [],
-              history: { severity: '', onset: '', aggravating: '', relieving: '', associated: '' },
-              timeline: []
-            },
-            medicalHistory: {
-              medical: [],
-              surgical: [],
-              familyHistory: '',
-              socialHistory: { smoking: '', alcohol: '', exercise: '' }
-            },
-            drugHistory: {
-              allergies: [],
-              currentMeds: [],
-              compliance: { adherenceRate: '', missedDoses: '', lastRefill: '' },
-              previousMeds: ''
-            },
-          };
-        }
-      }
-
       const updated: QueuedPatient = {
-        ...patientDataToAdd,
+        ...appointment,
         status: 'reception_pending',
         receivedByReceptionAt: new Date().toISOString(),
       };
 
-      const allAppointments = appointments.map(apt => apt._id === appointment._id ? updated : apt);
-      setAppointments(allAppointments);
+      const apptId = appointment._id || appointment.appointmentId;
+      const payload = {
+        appointmentId: apptId,
+        registrationId: appointment.patientRegistrationId,
+        patientName: appointment.patientName,
+        appointmentDate: appointment.appointmentDate,
+        receptionData: appointment
+      };
 
-      // Create reception queue item on backend (authoritative)
-      try {
-        // Determine appointment identifier (backend accepts ObjectId or appointmentId)
-        const apptId = appointment._id || appointment.appointmentId || appointment.id;
-        const payload = {
-          appointmentId: apptId,
-          registrationId: appointment.patientRegistrationId,
-          patientName: appointment.patientName,
-          appointmentDate: appointment.appointmentDate,
-          receptionData: patientDataToAdd
-        };
+      const resp = await fetch(API_ENDPOINTS.QUEUE_RECEPTION, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      if (!resp.ok) throw new Error(`Failed to queue reception (${resp.status})`);
 
-        const resp = await fetch('http://localhost:8008/queue/reception', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-        });
-        if (!resp.ok) {
-          throw new Error(`Failed to queue reception (${resp.status})`);
-        }
-      } catch (e) {
-        console.error('Failed to create reception queue item on backend:', e);
-        alert('Failed to persist queue change to server. Please retry.');
-        return;
-      }
-
-      // Notify other components to refresh (they fetch queues from backend)
+      setAppointments(prev => prev.map(apt => apt._id === appointment._id ? updated : apt));
       window.dispatchEvent(new CustomEvent('receptionQueueUpdated', { detail: { updated } }));
-
       setSelectedAppointment(null);
-      alert('Appointment pushed to reception queue');
+      alert('Patient pushed to reception workflow');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to push to reception');
     }
   };
 
   const getStatusColor = (status: AppointmentStatus) => {
-    const colors: Record<AppointmentStatus, string> = {
-      booked: 'bg-blue-900/20 border-blue-500/30 text-blue-300',
-      reception_pending: 'bg-yellow-900/20 border-yellow-500/30 text-yellow-300',
-      reception_completed: 'bg-green-900/20 border-green-500/30 text-green-300',
-      opd_pending: 'bg-purple-900/20 border-purple-500/30 text-purple-300',
-      opd_completed: 'bg-green-900/20 border-green-500/30 text-green-300',
-      doctor_pending: 'bg-orange-900/20 border-orange-500/30 text-orange-300',
-      doctor_completed: 'bg-green-900/20 border-green-500/30 text-green-300',
-      discharged: 'bg-gray-900/20 border-gray-500/30 text-gray-300',
+    const styles: Record<AppointmentStatus, string> = {
+      booked: 'bg-blue-500/10 border-blue-500/20 text-blue-400',
+      reception_pending: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
+      reception_completed: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
+      opd_pending: 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400',
+      opd_completed: 'bg-teal-500/10 border-teal-500/20 text-teal-400',
+      doctor_pending: 'bg-rose-500/10 border-rose-500/20 text-rose-400',
+      doctor_completed: 'bg-green-500/10 border-green-500/20 text-green-400',
+      discharged: 'bg-gray-500/10 border-gray-500/20 text-gray-400',
     };
-    return colors[status];
+    return styles[status] || 'bg-gray-500/10 border-gray-500/20 text-gray-400';
   };
 
   const getStatusLabel = (status: AppointmentStatus) => {
     const labels: Record<AppointmentStatus, string> = {
-      booked: '📋 Booked',
-      reception_pending: '🔄 Pending Reception',
-      reception_completed: '✅ Reception Done',
-      opd_pending: '👁️ Pending OPD',
-      opd_completed: '✅ OPD Done',
-      doctor_pending: '👨‍⚕️ Pending Doctor',
-      doctor_completed: '✅ Doctor Done',
-      discharged: '🚪 Discharged',
+      booked: 'Scheduled',
+      reception_pending: 'In Reception',
+      reception_completed: 'Registered',
+      opd_pending: 'OPD Queue',
+      opd_completed: 'OPD Done',
+      doctor_pending: 'Consulting',
+      doctor_completed: 'Prescribed',
+      discharged: 'Discharged',
     };
     return labels[status];
   };
 
   const filteredAppointments = appointments.filter(apt => {
-    // Show all appointments based on tab selection
-    if (activeTab === 'all') return true; // Show everything
-    if (activeTab === 'booked') return apt.status === 'booked';
-    if (activeTab === 'in_progress') return ['reception_pending', 'reception_completed', 'opd_pending', 'opd_completed', 'doctor_pending', 'doctor_completed'].includes(apt.status);
-    if (activeTab === 'completed') return apt.status === 'discharged';
+    if (activeTab === 'booked' && apt.status !== 'booked') return false;
+    if (activeTab === 'in_progress' && !['reception_pending', 'reception_completed', 'opd_pending', 'opd_completed', 'doctor_pending', 'doctor_completed'].includes(apt.status)) return false;
+    if (activeTab === 'completed' && apt.status !== 'discharged') return false;
+
+    if (selectedDate) {
+      const aptDate = getDateKey(apt.appointmentDate);
+      const filterDate = new Date(selectedDate).toISOString().split('T')[0];
+      if (aptDate !== filterDate) return false;
+    }
+
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      return (
+        apt.patientName.toLowerCase().includes(query) ||
+        apt.patientRegistrationId.toLowerCase().includes(query) ||
+        (apt.doctorName || '').toLowerCase().includes(query)
+      );
+    }
+
     return true;
   }).sort((a, b) => {
-    // Sort by date (newest first)
     const dateA = getDateKey(a.appointmentDate);
     const dateB = getDateKey(b.appointmentDate);
     return dateB.localeCompare(dateA);
   });
 
-  // Group appointments by date
-  const groupedAppointments = filteredAppointments.reduce((groups: { [key: string]: QueuedPatient[] }, apt) => {
-    const dateKey = formatDate(apt.appointmentDate);
-    if (!groups[dateKey]) {
-      groups[dateKey] = [];
-    }
-    groups[dateKey].push(apt);
-    return groups;
-  }, {});
+  const totalPages = Math.ceil(filteredAppointments.length / itemsPerPage);
+  const paginatedAppointments = filteredAppointments.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-[#0a0a0a]">
-        <div className="text-center">
-          <Clock className="w-12 h-12 text-[#D4A574] animate-spin mx-auto mb-4" />
-          <p className="text-[#8B8B8B]">Loading appointments...</p>
+      <div className="flex items-center justify-center h-[600px]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-[#D4A574]/20 border-t-[#D4A574] rounded-full animate-spin"></div>
+          <p className="text-[#8B8B8B] font-medium animate-pulse uppercase tracking-widest text-[10px]">Syncing Queue...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white p-8 ml-16">
-      {/* Header */}
-      <div className="mb-10">
-        <h1 className="text-4xl font-light tracking-tight mb-2">Appointment Queue</h1>
-        <div className="w-16 h-1 bg-gradient-to-r from-[#D4A574] to-transparent rounded-full"></div>
-      </div>
-
-      {error && (
-        <div className="mb-8 bg-red-950/30 border border-red-900/50 rounded-xl p-4 flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 text-red-400" />
-          <p className="text-red-400 text-sm">{error}</p>
+    <div className="p-1 animate-in fade-in duration-700">
+      {/* Top Bar - Modern Clean Look */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-12">
+        <div>
+          <h1 className="text-3xl font-bold text-white tracking-tight leading-none mb-2">Appointment Queue</h1>
+          <p className="text-[10px] uppercase tracking-widest text-[#6B6B6B] font-bold">Total Appointments: {filteredAppointments.length}</p>
         </div>
-      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left - Queue List */}
-        <div className="lg:col-span-2 space-y-4">
-          {/* Tabs */}
-          <div className="flex gap-2 mb-6">
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Search */}
+          <div className="relative group">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#444] group-focus-within:text-[#D4A574] transition-colors" />
+            <input
+              type="text"
+              placeholder="Search patients..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl pl-12 pr-4 h-12 w-64 text-sm text-white focus:border-[#D4A574]/50 focus:ring-0 transition-all outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 p-1 bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl">
             {(['all', 'booked', 'in_progress', 'completed'] as const).map(tab => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 rounded-lg font-medium text-sm transition-all ${
+                onClick={() => {
+                  setActiveTab(tab);
+                  setCurrentPage(1);
+                }}
+                className={`px-6 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all ${
                   activeTab === tab
-                    ? 'bg-[#D4A574] text-[#0a0a0a]'
-                    : 'bg-[#1a1a1a] text-[#8B8B8B] hover:text-white'
+                    ? 'bg-[#D4A574] text-[#0a0a0a] shadow-lg shadow-[#D4A574]/20'
+                    : 'text-[#6B6B6B] hover:text-white'
                 }`}
               >
-                {tab === 'in_progress' ? 'In Progress' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+                {tab.replace('_', ' ')}
               </button>
             ))}
           </div>
 
+          <div className="relative h-12 bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl flex items-center px-4 gap-3 cursor-pointer hover:border-[#D4A574]/30 transition-all group">
+            <Calendar className="w-4 h-4 text-[#D4A574]" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="bg-transparent text-sm text-white border-none focus:ring-0 outline-none p-0 cursor-pointer"
+            />
+            {selectedDate && (
+              <button onClick={() => setSelectedDate('')} className="text-[#444] hover:text-white transition-colors">
+                <span className="text-xl leading-none">&times;</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
+        {/* Left - List Area */}
+        <div className="md:col-span-8 space-y-6">
           {filteredAppointments.length === 0 ? (
-            <Card className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-12 text-center">
-              <Calendar className="w-12 h-12 text-[#5a5a5a] mx-auto mb-4" />
-              <p className="text-[#8B8B8B]">No appointments in this queue</p>
-            </Card>
+            <div className="h-[400px] flex flex-col items-center justify-center bg-[#0a0a0a] border border-dashed border-[#1a1a1a] rounded-[40px] opacity-50">
+              <Calendar className="w-12 h-12 text-[#222] mb-4" />
+              <p className="text-[#444] uppercase tracking-[0.2em] font-bold text-xs">No appointments found</p>
+            </div>
           ) : (
-            <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-4">
-              {Object.entries(groupedAppointments).map(([dateLabel, dateAppointments]) => (
-                <div key={dateLabel}>
-                  {/* Date Header */}
-                  <div className="flex items-center gap-3 mb-3 sticky top-0 bg-[#0a0a0a] py-2 z-10">
-                    <Calendar className="w-4 h-4 text-[#D4A574]" />
-                    <span className="text-[#D4A574] font-semibold text-sm">{dateLabel}</span>
-                    <span className="text-[#5a5a5a] text-xs">({dateAppointments.length} appointment{dateAppointments.length !== 1 ? 's' : ''})</span>
-                    <div className="flex-1 h-px bg-[#2a2a2a]"></div>
-                  </div>
-                  
-                  {/* Appointments for this date */}
-                  <div className="space-y-3">
-                    {dateAppointments.map((appointment, idx) => (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {paginatedAppointments.map((appointment, idx) => (
+                  <button
+                    key={appointment._id || `apt-${idx}`}
+                    onClick={() => setSelectedAppointment(appointment)}
+                    className={`group relative text-left p-6 rounded-[32px] border transition-all duration-300 overflow-hidden ${
+                      selectedAppointment?._id === appointment._id
+                        ? 'bg-[#121212] border-[#D4A574] shadow-2xl shadow-[#D4A574]/5'
+                        : 'bg-[#0f0f0f] border-[#1a1a1a] hover:border-[#2a2a2a]'
+                    }`}
+                  >
+                    {/* Status Pip */}
+                    <div className={`absolute top-0 right-0 w-24 h-1 ${getStatusColor(appointment.status).split(' ')[0]}`}></div>
+
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="p-2 bg-[#1a1a1a] rounded-xl group-hover:bg-[#222] transition-colors">
+                        <User className="w-4 h-4 text-[#D4A574]" />
+                      </div>
+                      <span className={`text-[9px] px-3 py-1 rounded-full border uppercase font-bold tracking-widest ${getStatusColor(appointment.status)}`}>
+                        {getStatusLabel(appointment.status)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-white font-bold text-lg leading-tight mb-1 group-hover:text-[#D4A574] transition-colors truncate">
+                        {appointment.patientName}
+                      </h3>
+                      <p className="text-xs font-mono text-[#444] mb-4">{appointment.patientRegistrationId}</p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 pt-4 border-t border-[#1a1a1a]">
+                      <div>
+                        <p className="text-[9px] font-bold text-[#444] uppercase tracking-widest mb-1">Time</p>
+                        <div className="flex items-center gap-1.5 text-white font-medium text-xs">
+                          <Clock className="w-3 h-3 text-[#D4A574]" />
+                          {formatTime(appointment.appointmentTime)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[9px] font-bold text-[#444] uppercase tracking-widest mb-1">Queue Pos</p>
+                        <p className="text-white font-bold text-sm">#{idx + 1 + (currentPage - 1) * itemsPerPage}</p>
+                      </div>
+                    </div>
+
+                    {/* Simple accent for selection */}
+                    {selectedAppointment?._id === appointment._id && (
+                       <div className="absolute right-4 bottom-4 w-12 h-12 bg-[#D4A574]/10 rounded-full flex items-center justify-center animate-in scale-in">
+                          <ChevronRight className="w-5 h-5 text-[#D4A574]" />
+                       </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-3 pt-8 pb-12">
+                  <button
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                    className="w-10 h-10 rounded-xl bg-[#0f0f0f] border border-[#1a1a1a] flex items-center justify-center text-[#444] hover:text-white disabled:opacity-30 transition-all"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <div className="flex gap-2">
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
                       <button
-                        key={appointment._id || `apt-${idx}`}
-                        onClick={() => setSelectedAppointment(appointment)}
-                        className={`w-full text-left transition-all rounded-lg p-4 border ${
-                          selectedAppointment?._id === appointment._id
-                            ? 'bg-[#D4A574]/10 border-[#D4A574]'
-                            : 'bg-[#0f0f0f] border-[#1a1a1a] hover:border-[#2a2a2a]'
+                        key={page}
+                        onClick={() => setCurrentPage(page)}
+                        className={`w-10 h-10 rounded-xl text-xs font-bold transition-all ${
+                          currentPage === page
+                            ? 'bg-[#D4A574] text-[#0a0a0a]'
+                            : 'bg-[#0f0f0f] border border-[#1a1a1a] text-[#444] hover:text-white'
                         }`}
                       >
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-2">
-                              <span className="text-white font-semibold">{appointment.patientName}</span>
-                              <span className={`text-xs px-2 py-1 rounded-full border ${getStatusColor(appointment.status)}`}>
-                                {getStatusLabel(appointment.status)}
-                              </span>
-                            </div>
-                            <div className="text-xs text-[#8B8B8B] space-y-1">
-                              <p>ID: <span className="text-[#D4A574] font-mono">{appointment.patientRegistrationId}</span></p>
-                              <p>Doctor: {appointment.doctorName}</p>
-                              <p>Time: {formatTime(appointment.appointmentTime)}</p>
-                            </div>
-                          </div>
-                          <div className="text-right text-xs text-[#8B8B8B]">
-                            Queue #{idx + 1}
-                          </div>
-                        </div>
+                        {page}
                       </button>
                     ))}
                   </div>
+                  <button
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage === totalPages}
+                    className="w-10 h-10 rounded-xl bg-[#0f0f0f] border border-[#1a1a1a] flex items-center justify-center text-[#444] hover:text-white disabled:opacity-30 transition-all"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </div>
 
-        {/* Right - Details & Actions */}
-        <div className="lg:col-span-1">
-          <div className="sticky top-8 bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-8 h-fit">
+        {/* Right - Detail Panel */}
+        <div className="md:col-span-4">
+          <div className="sticky top-0">
             {selectedAppointment ? (
-              <>
-                <h2 className="text-lg font-medium text-white mb-6">Appointment Details</h2>
-
-                <div className="space-y-6">
-                  <div>
-                    <p className="text-xs text-[#8B8B8B] uppercase mb-2">Patient</p>
-                    <p className="text-white font-semibold">{selectedAppointment.patientName}</p>
-                    <p className="text-xs text-[#D4A574] font-mono mt-1">{selectedAppointment.patientRegistrationId}</p>
+              <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-[40px] overflow-hidden shadow-2xl flex flex-col relative animate-in fade-in zoom-in-95 slide-in-from-left-4 duration-500 origin-left">
+                {/* Visual Header */}
+                <div className="bg-[#121212] p-8 border-b border-dashed border-[#2a2a2a] relative">
+                  <div className="absolute -left-3 -bottom-3 w-6 h-6 bg-[#0a0a0a] rounded-full border-r border-[#1a1a1a]"></div>
+                  <div className="absolute -right-3 -bottom-3 w-6 h-6 bg-[#0a0a0a] rounded-full border-l border-[#1a1a1a]"></div>
+                  
+                  <div className="flex items-center gap-3 mb-8">
+                    <div className="p-2 bg-[#D4A574]/10 rounded-xl text-[#D4A574]">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-[0.2em]">Appointment File</h3>
                   </div>
 
-                  <div>
-                    <p className="text-xs text-[#8B8B8B] uppercase mb-2">Doctor</p>
-                    <p className="text-white font-semibold">{selectedAppointment.doctorName}</p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs text-[#8B8B8B] uppercase mb-2">Date</p>
-                      <p className="text-white text-sm">{formatDate(selectedAppointment.appointmentDate)}</p>
+                  <div className="space-y-6 text-center">
+                    <div className="mx-auto w-24 h-24 bg-[#1a1a1a] rounded-[32px] flex items-center justify-center border-2 border-[#D4A574]/20 mb-4 shadow-xl shadow-black/40">
+                      <User className="w-10 h-10 text-[#D4A574]" />
                     </div>
                     <div>
-                      <p className="text-xs text-[#8B8B8B] uppercase mb-2">Time</p>
-                      <p className="text-white text-sm">{formatTime(selectedAppointment.appointmentTime)}</p>
+                      <h2 className="text-2xl font-bold text-white tracking-tight mb-1">{selectedAppointment.patientName}</h2>
+                      <p className="text-[#D4A574] font-mono text-xs tracking-tighter">{selectedAppointment.patientRegistrationId}</p>
                     </div>
                   </div>
+                </div>
 
-                  <div>
-                    <p className="text-xs text-[#8B8B8B] uppercase mb-2">Status</p>
-                    <p className={`text-xs px-3 py-1 rounded-full border w-fit ${getStatusColor(selectedAppointment.status)}`}>
-                      {getStatusLabel(selectedAppointment.status)}
-                    </p>
-                  </div>
-
-                  {selectedAppointment.phone && (
+                <div className="p-10 space-y-10 bg-[#0f0f0f]">
+                  <div className="grid grid-cols-2 gap-x-8 gap-y-10">
                     <div>
-                      <p className="text-xs text-[#8B8B8B] uppercase mb-2">Phone</p>
-                      <p className="text-white text-sm">{selectedAppointment.phone}</p>
+                      <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2">Doctor</p>
+                      <p className="text-white font-bold text-sm tracking-tight">{selectedAppointment.doctorName || 'Not Assigned'}</p>
                     </div>
-                  )}
+                    <div>
+                      <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2">Schedule</p>
+                      <div className="space-y-1">
+                        <p className="text-white font-bold text-sm">{formatTime(selectedAppointment.appointmentTime)}</p>
+                        <p className="text-[10px] text-[#6B6B6B]">{formatDate(selectedAppointment.appointmentDate)}</p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2">Contact</p>
+                      <p className="text-white font-bold text-sm tracking-tight">{selectedAppointment.phone || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2">Internal Status</p>
+                      <span className={`inline-block py-1 text-[10px] font-bold uppercase tracking-widest bg-transparent ${getStatusColor(selectedAppointment.status).split(' ')[2]}`}>
+                        • {getStatusLabel(selectedAppointment.status)}
+                      </span>
+                    </div>
+                  </div>
 
-                  {selectedAppointment.status === 'booked' && (
-                    <div className="pt-4 border-t border-[#2a2a2a]">
+                  <div className="pt-8 border-t border-[#1a1a1a]">
+                    {selectedAppointment.status === 'booked' ? (
                       <Button
                         onClick={() => pushToReception(selectedAppointment)}
-                        className="w-full bg-[#D4A574] hover:bg-[#C9955E] text-[#0a0a0a] font-semibold py-4 flex items-center justify-center gap-2 rounded-lg text-base"
+                        className="w-full h-16 bg-gradient-to-r from-[#D4A574] to-[#C89B67] hover:scale-[1.02] active:scale-[0.98] transition-all text-[#0a0a0a] font-bold rounded-2xl shadow-xl shadow-[#D4A574]/10 uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3"
                       >
-                        <Send className="w-5 h-5" />
-                        Push to Reception Queue
+                        <Send className="w-4 h-4" />
+                        Send to Reception
                       </Button>
-                    </div>
-                  )}
-
-                  {selectedAppointment.status !== 'booked' && (
-                    <div className="pt-4 border-t border-[#2a2a2a]">
-                      <p className="text-xs text-[#8B8B8B] text-center">
-                        Appointment status: <span className="text-[#D4A574]">{getStatusLabel(selectedAppointment.status)}</span>
-                      </p>
-                    </div>
-                  )}
+                    ) : (
+                      <div className="p-6 bg-[#D4A574]/5 border border-[#D4A574]/10 rounded-3xl text-center">
+                         <TrendingUp className="w-5 h-5 text-[#D4A574] mx-auto mb-3" />
+                         <p className="text-[10px] font-bold text-[#6B6B6B] uppercase tracking-widest">In Active Workflow</p>
+                         <p className="text-[11px] text-white/60 mt-2">Currently being processed in the {getStatusLabel(selectedAppointment.status)} stage.</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="text-center py-8">
-                <Calendar className="w-12 h-12 text-[#5a5a5a] mx-auto mb-4" />
-                <p className="text-[#8B8B8B] text-sm">Select an appointment to view details</p>
+              <div className="h-[600px] flex flex-col items-center justify-center bg-[#0f0f0f] border border-[#1a1a1a] rounded-[40px] border-dashed">
+                <div className="w-16 h-16 bg-[#121212] rounded-3xl flex items-center justify-center mb-6 border border-[#1a1a1a]">
+                  <Filter className="w-6 h-6 text-[#222]" />
+                </div>
+                <p className="text-[#333] uppercase tracking-[0.3em] font-bold text-[10px]">Selection Required</p>
+                <p className="text-[#222] text-xs mt-2 px-12 text-center">Select an entry from the queue to view full file details and take actions.</p>
               </div>
             )}
           </div>

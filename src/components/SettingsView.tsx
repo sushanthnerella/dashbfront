@@ -1,9 +1,21 @@
-import { useState, useEffect } from 'react';
-import { Settings, Type, Palette, Monitor, Save, RotateCcw, Globe, Bell, Lock, Database } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Legend,
+  CartesianGrid,
+} from "recharts";
+import API_ENDPOINTS from '../config/api';
 
 interface SettingsViewProps {
   appSettings: AppSettings;
   setAppSettings: (settings: AppSettings) => void;
+  username?: string;
+  userRole?: string;
 }
 
 export interface AppSettings {
@@ -16,402 +28,457 @@ export interface AppSettings {
   language: string;
 }
 
-const THEME_PRESETS = {
-  'gold-vintage': {
-    name: 'Gold Vintage (Default)',
-    accent: '#D4A574',
-    description: 'Classic ophthalmology theme with warm gold accents'
-  },
-  'blue-modern': {
-    name: 'Blue Modern',
-    accent: '#4A9EFF',
-    description: 'Contemporary medical interface with cool blue tones'
-  },
-  'green-nature': {
-    name: 'Green Nature',
-    accent: '#4CAF50',
-    description: 'Calming green palette for reduced eye strain'
-  },
-  'purple-luxury': {
-    name: 'Purple Luxury',
-    accent: '#9C27B0',
-    description: 'Premium look with elegant purple highlights'
-  }
-};
+interface DoctorInfo {
+  username: string;
+  full_name: string;
+  name?: string;
+  role: string;
+  specialty?: string;
+  location?: string;
+  age?: number;
+}
 
-export function SettingsView({ appSettings, setAppSettings }: SettingsViewProps) {
-  const [settings, setSettings] = useState<AppSettings>(appSettings);
-  const [hasChanges, setHasChanges] = useState(false);
+interface Appointment {
+  _id?: string;
+  appointmentDate?: string;
+  appointmentTime?: string;
+  patientName?: string;
+  patientId?: string;
+  status?: string;
+  [key: string]: any;
+}
 
-  // Sync with parent settings when they change
+export function SettingsView({ appSettings, setAppSettings, username, userRole }: SettingsViewProps) {
+  const [doctorInfo, setDoctorInfo] = useState<DoctorInfo | null>(null);
+  const [loadingDoctor, setLoadingDoctor] = useState(false);
+  const [appointmentStats, setAppointmentStats] = useState({ totalPatients: 0, appointments: 0, consultations: 0 });
+  const [myAppointments, setMyAppointments] = useState<Appointment[]>([]);
+  const [activityData, setActivityData] = useState<any[]>([]);
+  const [monthlyReports, setMonthlyReports] = useState<any[]>([]);
+
+  // Fetch doctor info from backend
   useEffect(() => {
-    setSettings(appSettings);
-    setHasChanges(false);
-  }, [appSettings]);
-
-  const updateSetting = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
-    setHasChanges(true);
-  };
-
-  const handleSave = () => {
-    setAppSettings(settings);
-    setHasChanges(false);
-    // Show success message
-    alert('Settings saved successfully!');
-  };
-
-  const handleReset = () => {
-    const defaultSettings: AppSettings = {
-      fontSize: 'medium',
-      theme: 'gold-vintage',
-      accentColor: '#D4A574',
-      glowIntensity: 'high',
-      autoSave: true,
-      notifications: true,
-      language: 'en'
+    const fetchDoctorInfo = async () => {
+      if (!username || userRole !== 'doctor') return;
+      
+      setLoadingDoctor(true);
+      try {
+        // Fetch all users and find the current doctor
+        const res = await fetch(API_ENDPOINTS.USERS_ALL);
+        if (res.ok) {
+          const data = await res.json();
+          const doctors = data.users || [];
+          const foundDoctor = doctors.find((u: any) => u.username === username);
+          
+          if (foundDoctor) {
+            setDoctorInfo({
+              username: foundDoctor.username,
+              full_name: foundDoctor.full_name || `Dr. ${foundDoctor.username}`,
+              role: foundDoctor.role,
+              specialty: foundDoctor.specialty || 'Ophthalmologist',
+              location: foundDoctor.location || 'Hospital',
+              age: foundDoctor.age
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch doctor info:', error);
+      } finally {
+        setLoadingDoctor(false);
+      }
     };
-    setSettings(defaultSettings);
-    setHasChanges(true);
+
+    fetchDoctorInfo();
+  }, [username, userRole]);
+
+  // Fetch appointment stats and activity data
+  useEffect(() => {
+    const fetchAppointmentData = async () => {
+      if (!username || userRole !== 'doctor') return;
+
+      try {
+        const res = await fetch(API_ENDPOINTS.APPOINTMENTS);
+        if (!res.ok) throw new Error('Failed to fetch appointments');
+        
+        const data = await res.json();
+        const appointments = data.appointments || [];
+        
+        // Filter appointments for today and this doctor
+        const today = new Date().toISOString().split('T')[0];
+        const todayAppts = appointments.filter((apt: any) => 
+          apt.appointmentDate === today || apt.appointmentDate?.startsWith(today)
+        );
+        
+        // Set my appointments (limit to 5 most recent)
+        setMyAppointments(todayAppts.slice(0, 5));
+        
+        // Calculate stats
+        const uniquePatients = new Set(appointments.map((apt: any) => apt.patientId || apt.patientName)).size;
+        setAppointmentStats({
+          totalPatients: uniquePatients,
+          appointments: appointments.length,
+          consultations: Math.round(appointments.length * 0.33) // Rough estimate
+        });
+        
+        // Generate activity data from last 7 days
+        const activityByDay: Record<string, any> = {};
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const dateStr = d.toISOString().split('T')[0];
+          const dateLabel = `${d.getDate()}/${d.getMonth() + 1}`;
+          
+          const dayAppts = appointments.filter((apt: any) => 
+            apt.appointmentDate?.startsWith(dateStr) || apt.appointmentDate === dateStr
+          );
+          
+          activityByDay[dateLabel] = {
+            date: dateLabel,
+            consultations: Math.max(1, Math.round(dayAppts.length * 0.4)),
+            appointments: dayAppts.length,
+            followups: Math.max(1, Math.round(dayAppts.length * 0.3))
+          };
+        }
+        
+        setActivityData(Object.values(activityByDay));
+      } catch (error) {
+        console.error('Failed to fetch appointment data:', error);
+      }
+    };
+
+    fetchAppointmentData();
+  }, [username, userRole]);
+
+  // Fetch patient data for monthly reports
+  useEffect(() => {
+    const fetchPatientData = async () => {
+      if (!username || userRole !== 'doctor') return;
+
+      try {
+        const res = await fetch(API_ENDPOINTS.PATIENTS_ALL);
+        if (!res.ok) throw new Error('Failed to fetch patients');
+        
+        const data = await res.json();
+        const patients = data.patients || [];
+        
+        // Sort by registration date (newest first) and get top 3
+        const sortedPatients = patients
+          .sort((a: any, b: any) => {
+            const dateA = new Date(a.created_at || a.registrationDate || 0).getTime();
+            const dateB = new Date(b.created_at || b.registrationDate || 0).getTime();
+            return dateB - dateA;
+          })
+          .slice(0, 3)
+          .map((patient: any, idx: number) => ({
+            label: idx === 0 ? 'New Patients' : idx === 1 ? 'Existing Patients' : 'Patient On Hold',
+            value: patient.name || patient.patientName || 'Unknown Patient',
+            type: idx === 0 ? 'New Patient' : 'Existing Patient'
+          }));
+        
+        setMonthlyReports(sortedPatients);
+      } catch (error) {
+        console.error('Failed to fetch patient data:', error);
+      }
+    };
+
+    fetchPatientData();
+  }, [username, userRole]);
+
+  // Use fetched doctor info or create a default one
+  const doctor = doctorInfo || {
+    username: username || 'doctor',
+    name: username ? `Dr. ${username}` : "Dr. Arjun Patel",
+    full_name: username ? `Dr. ${username}` : "Dr. Arjun Patel",
+    role: userRole === 'doctor' ? "Ophthalmologist" : "Cardiologist",
+    age: 42,
+    location: "Hospital",
+    specialty: "Ophthalmology",
+  };
+
+  // Create avatar URL from doctor name
+  const avatarUrl = `https://api.dicebear.com/6.x/initials/svg?seed=${encodeURIComponent(doctor.full_name || doctor.name || 'Doctor')}&backgroundType=gradientLinear`;
+
+  const [range, setRange] = useState("7");
+
+  // Todos and notifications
+  const [todos, setTodos] = useState([
+    { id: 1, text: "Review morning OP notes", done: false },
+    { id: 2, text: "Approve lab referral for Mr. Khan", done: false },
+    { id: 3, text: "Sign discharge summary (Ward 4)", done: true },
+  ]);
+  const [greeting, setGreeting] = useState('');
+  
+  useEffect(() => {
+    const updateGreeting = () => {
+      const hour = new Date().getHours();
+      if (hour < 12) setGreeting('Good Morning');
+      else if (hour < 17) setGreeting('Good Afternoon');
+      else setGreeting('Good Evening');
+    };
+    
+    updateGreeting();
+    const interval = setInterval(updateGreeting, 60000); // Update every minute
+    return () => clearInterval(interval);
+  }, []);
+  const notifications = [
+    { id: 1, text: "New lab result uploaded for Patient #4521", time: "1h" },
+    { id: 2, text: "Appointment cancelled: Patient R. Sharma (10:30)", time: "3h" },
+    { id: 3, text: "Monthly summary ready", time: "1d" },
+  ];
+
+  const toggleTodo = (id: number) => {
+    setTodos((t) => t.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
+  };
+
+  // Line chart colors
+  const colors = {
+    consultations: "#FF9D00",
+    appointments: "#00A3FF",
+    followups: "#7CFF6B",
   };
 
   return (
-    <div className="min-h-screen p-6">
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-white text-3xl mb-2">Settings</h1>
-          <p className="text-[#B8B8B8]">Customize your dashboard experience</p>
-        </div>
-        <div className="flex gap-3">
-          {hasChanges && (
-            <button
-              onClick={handleReset}
-              className="px-4 py-2 bg-[#1a1a1a] text-white border border-[#2a2a2a] rounded-lg hover:bg-[#2a2a2a] transition-colors font-semibold flex items-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Reset
-            </button>
-          )}
-          <button
-            onClick={handleSave}
-            disabled={!hasChanges}
-            className={`px-4 py-2 rounded-lg font-semibold flex items-center gap-2 transition-colors ${
-              hasChanges
-                ? 'text-[#0a0a0a] hover:opacity-90'
-                : 'bg-[#2a2a2a] text-[#8B8B8B] cursor-not-allowed'
-            }`}
-            style={hasChanges ? { backgroundColor: appSettings.accentColor } : {}}
-          >
-            <Save className="w-4 h-4" />
-            Save Changes
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - Appearance */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Theme Selection */}
-          <div className="bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-lg shadow-[#D4A574]/10">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#D4A574] bg-opacity-20 flex items-center justify-center">
-                <Palette className="w-5 h-5 text-[#D4A574]" />
-              </div>
-              <div>
-                <h3 className="text-white">Theme & Colors</h3>
-                <p className="text-[#8B8B8B] text-xs">Select your preferred color scheme</p>
-              </div>
+    <div className="min-h-screen bg-[#050406] text-[#F5F3EF] p-6">
+      <div className="max-w-6xl mx-auto">
+        {/* Doctor Dashboard - Only visible for doctor role */}
+        {userRole === 'doctor' && (
+          <>
+            {/* Header */}
+            {/* Greeting Island */}
+            <div className="mb-6 p-8 rounded-3xl bg-gradient-to-br from-[#1a1520] to-[#0f0c12] border border-[#262028] relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-[#FF9D00]/5 rounded-full blur-3xl"></div>
+          <div className="absolute bottom-0 left-0 w-48 h-48 bg-[#00A3FF]/5 rounded-full blur-3xl"></div>
+          
+          <div className="relative flex items-center justify-between">
+            <div className="flex-1">
+              <h1 className="text-3xl font-bold mb-2">
+                {greeting}, <span className="text-[#FF9D00]">{doctor.name || doctor.full_name}</span>
+              </h1>
+              <p className="text-[#C2BAB1]">Have a nice day at work</p>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {Object.entries(THEME_PRESETS).map(([key, theme]) => (
-                <button
-                  key={key}
-                  onClick={() => {
-                    updateSetting('theme', key as any);
-                    updateSetting('accentColor', theme.accent);
-                  }}
-                  className={`p-4 rounded-lg border-2 transition-all text-left ${
-                    settings.theme === key
-                      ? 'border-[#D4A574] bg-[#D4A574] bg-opacity-10'
-                      : 'border-[#2a2a2a] bg-[#1a1a1a] hover:border-[#3a3a3a]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 mb-2">
-                    <div
-                      className="w-8 h-8 rounded-full"
-                      style={{ backgroundColor: theme.accent }}
-                    />
-                    <span className="text-white font-semibold">{theme.name}</span>
-                  </div>
-                  <p className="text-[#8B8B8B] text-xs">{theme.description}</p>
-                </button>
-              ))}
-            </div>
-
-            {/* Custom Accent Color */}
-            <div className="mt-4 p-4 bg-[#1a1a1a] rounded-lg border border-[#2a2a2a]">
-              <label className="text-white text-sm mb-2 block">Custom Accent Color</label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="color"
-                  value={settings.accentColor}
-                  onChange={(e) => updateSetting('accentColor', e.target.value)}
-                  className="w-16 h-10 rounded border border-[#2a2a2a] bg-[#0a0a0a] cursor-pointer"
-                />
-                <input
-                  type="text"
-                  value={settings.accentColor}
-                  onChange={(e) => updateSetting('accentColor', e.target.value)}
-                  className="flex-1 px-4 py-2 bg-[#0a0a0a] border border-[#2a2a2a] rounded-lg text-white text-xs focus:border-[#D4A574] focus:ring-1 focus:ring-[#D4A574] transition-all"
-                  placeholder="#D4A574"
-                />
-              </div>
+            
+            <div className="hidden md:block">
+              <svg width="200" height="180" viewBox="0 0 200 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+                {/* Doctor illustration */}
+                <ellipse cx="100" cy="160" rx="80" ry="15" fill="#00A3FF" opacity="0.2"/>
+                
+                {/* Body */}
+                <path d="M70 100 Q100 90 130 100 L130 140 Q100 150 70 140 Z" fill="#5B7BFF"/>
+                <rect x="85" y="135" width="30" height="25" rx="3" fill="#4A6AEF"/>
+                
+                {/* Head */}
+                <circle cx="100" cy="70" r="25" fill="#FFB89D"/>
+                
+                {/* Hair */}
+                <path d="M75 65 Q75 45 100 40 Q125 45 125 65 Q125 50 115 48 Q105 55 100 50 Q95 55 85 48 Q75 50 75 65 Z" fill="#FF6B4A"/>
+                
+                {/* Arms */}
+                <rect x="60" y="100" width="10" height="35" rx="5" fill="#FFB89D"/>
+                <rect x="130" y="100" width="10" height="35" rx="5" fill="#FFB89D"/>
+                
+                {/* Medical coat details */}
+                <line x1="100" y1="100" x2="100" y2="140" stroke="#3A5ADF" strokeWidth="2"/>
+                
+                {/* Stethoscope */}
+                <path d="M95 85 Q90 95 85 105" stroke="#262028" strokeWidth="2" fill="none"/>
+                <circle cx="83" cy="107" r="3" fill="#262028"/>
+                
+                {/* Clipboard */}
+                <rect x="140" y="105" width="20" height="28" rx="2" fill="#F5F3EF" opacity="0.9"/>
+                <line x1="145" y1="112" x2="155" y2="112" stroke="#262028" strokeWidth="1"/>
+                <line x1="145" y1="118" x2="155" y2="118" stroke="#262028" strokeWidth="1"/>
+                <line x1="145" y1="124" x2="152" y2="124" stroke="#262028" strokeWidth="1"/>
+              </svg>
             </div>
           </div>
+        </div>
 
-          {/* Font Size */}
-          <div className="bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-lg shadow-[#D4A574]/10">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#D4A574] bg-opacity-20 flex items-center justify-center">
-                <Type className="w-5 h-5 text-[#D4A574]" />
-              </div>
-              <div>
-                <h3 className="text-white">Typography</h3>
-                <p className="text-[#8B8B8B] text-xs">Adjust text size for better readability</p>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-[#B8B8B8] text-xs mb-2 block">Base Font Size</label>
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { value: 'small', label: 'Small', size: '10px' },
-                    { value: 'medium', label: 'Medium', size: '12px' },
-                    { value: 'large', label: 'Large', size: '14px' }
-                  ].map((option) => (
-                    <button
-                      key={option.value}
-                      onClick={() => updateSetting('fontSize', option.value as any)}
-                      className={`p-3 rounded-lg border transition-all ${
-                        settings.fontSize === option.value
-                          ? 'border-[#D4A574] bg-[#D4A574] bg-opacity-10 text-white'
-                          : 'border-[#2a2a2a] bg-[#1a1a1a] text-[#8B8B8B] hover:border-[#3a3a3a]'
-                      }`}
-                    >
-                      <div className="text-sm mb-1">{option.label}</div>
-                      <div className="text-xs opacity-60">{option.size}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Preview */}
-              <div className="p-4 bg-[#1a1a1a] rounded-lg border border-[#2a2a2a]">
-                <p className="text-[#8B8B8B] text-xs mb-2">Preview:</p>
-                <p
-                  className="text-white"
-                  style={{
-                    fontSize: settings.fontSize === 'small' ? '10px' : settings.fontSize === 'large' ? '14px' : '12px'
-                  }}
-                >
-                  The quick brown fox jumps over the lazy dog. Patient examination results show normal retinal function.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Visual Effects */}
-          <div className="bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-lg shadow-[#D4A574]/10">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#D4A574] bg-opacity-20 flex items-center justify-center">
-                <Monitor className="w-5 h-5 text-[#D4A574]" />
-              </div>
-              <div>
-                <h3 className="text-white">Visual Effects</h3>
-                <p className="text-[#8B8B8B] text-xs">Control glow and animation intensity</p>
-              </div>
-            </div>
-
+        {/* Header */}
+        <div className="flex items-center justify-between gap-6 mb-6">
+          <div className="flex items-center gap-4">
+            <img 
+              src={avatarUrl} 
+              alt="avatar" 
+              className="w-16 h-16 rounded-full ring-2 ring-[#FF9D00]" 
+            />
             <div>
-              <label className="text-[#B8B8B8] text-xs mb-2 block">Glow Intensity</label>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { value: 'low', label: 'Low', opacity: '5%' },
-                  { value: 'medium', label: 'Medium', opacity: '10%' },
-                  { value: 'high', label: 'High', opacity: '20%' }
-                ].map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => updateSetting('glowIntensity', option.value as any)}
-                    className={`p-3 rounded-lg border transition-all ${
-                      settings.glowIntensity === option.value
-                        ? 'border-[#D4A574] bg-[#D4A574] bg-opacity-10 text-white'
-                        : 'border-[#2a2a2a] bg-[#1a1a1a] text-[#8B8B8B] hover:border-[#3a3a3a]'
-                    }`}
-                  >
-                    <div className="text-sm mb-1">{option.label}</div>
-                    <div className="text-xs opacity-60">{option.opacity}</div>
-                  </button>
-                ))}
+              <div className="text-xl font-semibold">{doctor.name || doctor.full_name}</div>
+              <div className="text-sm text-[#C2BAB1]">
+                {doctor.role} • {doctor.age} yrs • {doctor.location}
               </div>
             </div>
+          </div>
 
-            {/* Glow Preview */}
-            <div className="mt-4 p-4 bg-[#1a1a1a] rounded-lg border border-[#2a2a2a] flex items-center justify-center">
-              <div
-                className={`w-24 h-24 rounded-lg bg-[#D4A574] flex items-center justify-center transition-all`}
-                style={{
-                  boxShadow: `0 0 ${
-                    settings.glowIntensity === 'low' ? '10px' : settings.glowIntensity === 'high' ? '30px' : '20px'
-                  } rgba(212, 165, 116, ${
-                    settings.glowIntensity === 'low' ? '0.3' : settings.glowIntensity === 'high' ? '0.6' : '0.4'
-                  })`
-                }}
-              >
-                <span className="text-[#0a0a0a] font-semibold">Glow</span>
-              </div>
+          <div className="flex items-center gap-4">
+            <button className="px-4 py-2 rounded-md bg-[#121015] border border-[#262028] text-sm hover:border-[#FF9D00]/30 transition-all">
+              View profile
+            </button>
+          </div>
+        </div>
+
+        {/* Weekly Reports - 3 Cards in Flex */}
+        <div className="mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-[#F5F3EF]">Weekly Reports</h2>
+            <div className="text-sm text-[#8C847B]">Last week</div>
+          </div>
+          <div className="flex gap-4 flex-wrap">
+            <div className="flex-1 min-w-[200px] p-6 rounded-2xl bg-[#121015] border border-[#262028] flex flex-col items-center">
+              <div className="text-sm text-[#C2BAB1] mb-2">Total Patients</div>
+              <div className="text-4xl font-bold text-[#FF9D00] mb-1">{appointmentStats.totalPatients}</div>
+              <div className="text-xs text-[#8C847B]">Unique patients</div>
+            </div>
+
+            <div className="flex-1 min-w-[200px] p-6 rounded-2xl bg-[#121015] border border-[#262028] flex flex-col items-center">
+              <div className="text-sm text-[#C2BAB1] mb-2">Appointments</div>
+              <div className="text-4xl font-bold text-[#00A3FF] mb-1">{appointmentStats.appointments}</div>
+              <div className="text-xs text-[#8C847B]">Total appointments</div>
+            </div>
+
+            <div className="flex-1 min-w-[200px] p-6 rounded-2xl bg-[#121015] border border-[#262028] flex flex-col items-center">
+              <div className="text-sm text-[#C2BAB1] mb-2">Consultations</div>
+              <div className="text-4xl font-bold text-[#7CFF6B] mb-1">{appointmentStats.consultations}</div>
+              <div className="text-xs text-[#8C847B]">Estimated from data</div>
             </div>
           </div>
         </div>
 
-        {/* Right Column - Preferences */}
-        <div className="space-y-6">
-          {/* General Settings */}
-          <div className="bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-lg shadow-[#D4A574]/10">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#D4A574] bg-opacity-20 flex items-center justify-center">
-                <Settings className="w-5 h-5 text-[#D4A574]" />
-              </div>
-              <div>
-                <h3 className="text-white">General</h3>
-                <p className="text-[#8B8B8B] text-xs">Application preferences</p>
-              </div>
+        {/* Chart + filters */}
+        <div className="p-4 rounded-2xl bg-[#121015] border border-[#262028] mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <div className="text-lg font-semibold">Activity Overview</div>
+              <div className="text-xs text-[#8C847B]">Consultations, Appointments & Follow-ups</div>
             </div>
-
-            <div className="space-y-4">
-              {/* Auto Save */}
-              <div className="flex items-center justify-between p-3 bg-[#1a1a1a] rounded-lg border border-[#2a2a2a]">
-                <div className="flex items-center gap-3">
-                  <Database className="w-4 h-4 text-[#8B8B8B]" />
-                  <div>
-                    <p className="text-white text-sm">Auto Save</p>
-                    <p className="text-[#8B8B8B] text-xs">Save changes automatically</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => updateSetting('autoSave', !settings.autoSave)}
-                  className={`w-12 h-6 rounded-full transition-all relative ${
-                    settings.autoSave ? 'bg-[#D4A574]' : 'bg-[#2a2a2a]'
-                  }`}
-                >
-                  <div
-                    className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                      settings.autoSave ? 'left-7' : 'left-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Notifications */}
-              <div className="flex items-center justify-between p-3 bg-[#1a1a1a] rounded-lg border border-[#2a2a2a]">
-                <div className="flex items-center gap-3">
-                  <Bell className="w-4 h-4 text-[#8B8B8B]" />
-                  <div>
-                    <p className="text-white text-sm">Notifications</p>
-                    <p className="text-[#8B8B8B] text-xs">Show system alerts</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => updateSetting('notifications', !settings.notifications)}
-                  className={`w-12 h-6 rounded-full transition-all relative ${
-                    settings.notifications ? 'bg-[#D4A574]' : 'bg-[#2a2a2a]'
-                  }`}
-                >
-                  <div
-                    className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                      settings.notifications ? 'left-7' : 'left-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Language */}
-              <div className="p-3 bg-[#1a1a1a] rounded-lg border border-[#2a2a2a]">
-                <div className="flex items-center gap-3 mb-2">
-                  <Globe className="w-4 h-4 text-[#8B8B8B]" />
-                  <p className="text-white text-sm">Language</p>
-                </div>
-                <select
-                  value={settings.language}
-                  onChange={(e) => updateSetting('language', e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0a0a0a] border border-[#2a2a2a] rounded-lg text-white text-xs focus:border-[#D4A574] focus:ring-1 focus:ring-[#D4A574] transition-all"
-                  style={{ fontSize: '11px' }}
-                >
-                  <option value="en">English</option>
-                  <option value="es">Español</option>
-                  <option value="fr">Français</option>
-                  <option value="de">Deutsch</option>
-                  <option value="hi">हिन्दी</option>
-                  <option value="zh">中文</option>
-                </select>
-              </div>
+            <div className="flex items-center gap-3">
+              <select
+                value={range}
+                onChange={(e) => setRange(e.target.value)}
+                className="bg-[#0A0809] border border-[#262028] px-3 py-2 rounded-md text-sm"
+              >
+                <option value="7">Past 7 days</option>
+                <option value="30">Past 30 days</option>
+                <option value="90">Past 90 days</option>
+                <option value="365">Past 1 year</option>
+              </select>
             </div>
           </div>
 
-          {/* Security */}
-          <div className="bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-lg shadow-[#D4A574]/10">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-red-400 bg-opacity-20 flex items-center justify-center">
-                <Lock className="w-5 h-5 text-red-400" />
-              </div>
-              <div>
-                <h3 className="text-white">Security</h3>
-                <p className="text-[#8B8B8B] text-xs">Account protection</p>
-              </div>
+          <div style={{ width: "100%", height: 300 }}>
+            <ResponsiveContainer>
+              <LineChart data={activityData.length > 0 ? activityData : []} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#222" />
+                <XAxis dataKey="date" tick={{ fill: "#C2BAB1", fontSize: 11 }} />
+                <YAxis tick={{ fill: "#C2BAB1", fontSize: 11 }} />
+                <Tooltip
+                  contentStyle={{ background: "#0A0809", border: "1px solid #262028", color: "#F5F3EF" }}
+                />
+                <Legend />
+                <Line 
+                  type="monotone" 
+                  dataKey="consultations" 
+                  stroke={colors.consultations} 
+                  strokeWidth={2} 
+                  dot={false} 
+                />
+                <Line 
+                  type="monotone" 
+                  dataKey="appointments" 
+                  stroke={colors.appointments} 
+                  strokeWidth={2} 
+                  dot={false} 
+                />
+                <Line 
+                  type="monotone" 
+                  dataKey="followups" 
+                  stroke={colors.followups} 
+                  strokeWidth={2} 
+                  dot={false} 
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="mt-4 text-xs text-[#8C847B]">
+            Note: data above is from appointment records in the system.
+          </div>
+        </div>
+
+        {/* Lower section: Chart in middle, Appointments list and Monthly Reports below */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          {/* Appointments List - Left */}
+          <div className="lg:col-span-2 p-4 rounded-2xl bg-[#121015] border border-[#262028]">
+            <div className="flex items-center justify-between mb-3">
+              <div className="font-medium">My Appointments</div>
+              <div className="text-sm text-[#8C847B]">{new Date().toLocaleDateString()}</div>
             </div>
 
+            <div className="divide-y divide-[#262028]">
+              {myAppointments.length > 0 ? (
+                myAppointments.map((apt, idx) => (
+                  <div key={apt._id || idx} className="py-3 flex items-center justify-between">
+                    <div>
+                      <div className="font-medium">{apt.patientName || `Patient ${idx + 1}`} — {apt.type || 'Checkup'}</div>
+                      <div className="text-xs text-[#8C847B]">
+                        Time: {apt.appointmentTime || '--:-- '} • {apt.location || 'Room TBD'}
+                      </div>
+                    </div>
+                    <div className="text-sm text-[#C2BAB1]">
+                      Status: {apt.status || 'Pending'}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="py-4 text-center text-xs text-[#8C847B]">No appointments for today</div>
+              )}
+            </div>
+          </div>
+
+          {/* Monthly Reports - Right */}
+          <div className="p-4 rounded-2xl bg-[#121015] border border-[#262028]">
+            <div className="flex items-center justify-between mb-4">
+              <div className="font-medium">Patient Reports</div>
+            </div>
             <div className="space-y-3">
-              <button className="w-full p-3 bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg text-left hover:bg-[#2a2a2a] transition-colors">
-                <p className="text-white text-sm mb-1">Change Password</p>
-                <p className="text-[#8B8B8B] text-xs">Update your account password</p>
-              </button>
-              <button className="w-full p-3 bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg text-left hover:bg-[#2a2a2a] transition-colors">
-                <p className="text-white text-sm mb-1">Two-Factor Auth</p>
-                <p className="text-[#8B8B8B] text-xs">Add extra layer of security</p>
-              </button>
-              <button className="w-full p-3 bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg text-left hover:bg-[#2a2a2a] transition-colors">
-                <p className="text-white text-sm mb-1">Session History</p>
-                <p className="text-[#8B8B8B] text-xs">View login activity</p>
-              </button>
+              {monthlyReports.length > 0 ? (
+                monthlyReports.map((item, idx) => (
+                  <div key={idx} className="p-4 bg-[#0A0809] rounded-xl border border-[#262028]">
+                    <div className="text-xs text-[#8C847B] mb-1">{item.label}</div>
+                    <div className="text-sm font-medium text-[#F5F3EF]">{item.value}</div>
+                    <div className="text-xs text-[#8C847B] mt-1">{item.type}</div>
+                  </div>
+                ))
+              ) : (
+                <div className="p-4 bg-[#0A0809] rounded-xl border border-[#262028] text-center">
+                  <div className="text-xs text-[#8C847B]">No patient data available</div>
+                </div>
+              )}
             </div>
           </div>
+        </div>
+          </>
+        )}
 
-          {/* About */}
-          <div className="bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-lg shadow-[#D4A574]/10">
-            <h3 className="text-white mb-4">About</h3>
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[#8B8B8B]">Version:</span>
-                <span className="text-white">1.0.0</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#8B8B8B]">Build:</span>
-                <span className="text-white">2024.01.18</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#8B8B8B]">Environment:</span>
-                <span className="text-white">Production</span>
-              </div>
-            </div>
-            <button className="w-full mt-4 px-4 py-2 bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg text-white text-xs hover:bg-[#2a2a2a] transition-colors">
-              Check for Updates
-            </button>
-          </div>
+        {/* Footer */}
+        <div className="mt-6 text-xs text-[#8C847B]">
+          Admin view: shows concise, relevant metrics for quick monitoring. Contact IT to enable real live data.
         </div>
       </div>
     </div>
   );
+}
+
+// Demo wrapper - maintains the same structure as the original
+export default function App() {
+  const [appSettings, setAppSettings] = useState<AppSettings>({
+    fontSize: 'medium',
+    theme: 'gold-vintage',
+    accentColor: '#FF9D00',
+    glowIntensity: 'high',
+    autoSave: true,
+    notifications: true,
+    language: 'en'
+  });
+
+  return <SettingsView appSettings={appSettings} setAppSettings={setAppSettings} />;
 }

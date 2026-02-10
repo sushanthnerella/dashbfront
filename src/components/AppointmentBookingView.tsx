@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Search, Calendar, Clock, Users, X, Plus, AlertCircle, CheckCircle } from 'lucide-react';
+import { Search, Calendar, Clock, Users, X, Plus, AlertCircle, CheckCircle, User, ChevronRight, Stethoscope, CalendarPlus, ClipboardList } from 'lucide-react';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
+import API_ENDPOINTS from '../config/api';
 
 interface Doctor {
   id: string;
@@ -62,16 +63,31 @@ export function AppointmentBookingView() {
   const [success, setSuccess] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
-  // Initialize doctors
+  // Fetch doctors from database
   useEffect(() => {
-    const mockDoctors: Doctor[] = [
-      { id: '1', name: 'Dr. Rajesh Sharma', specialization: 'Ophthalmology', available: true },
-      { id: '2', name: 'Dr. Priya Patel', specialization: 'Optometry', available: true },
-      { id: '3', name: 'Dr. Amit Kumar', specialization: 'Pediatric Eye Care', available: true },
-      { id: '4', name: 'Dr. Neha Singh', specialization: 'Cornea & Refractive Surgery', available: true },
-      { id: '5', name: 'Dr. Vikram Gupta', specialization: 'Retina Specialist', available: true },
-    ];
-    setDoctors(mockDoctors);
+    const fetchDoctors = async () => {
+      try {
+        const res = await fetch(API_ENDPOINTS.USERS_BY_ROLE('DOCTOR'));
+        if (res.ok) {
+          const data = await res.json();
+          const doctorsList = (data.users || []).map((user: any) => ({
+            id: user._id || user.username,
+            name: user.full_name || `Dr. ${user.username}`,
+            specialization: user.specialty || 'General Ophthalmology',
+            available: true,
+          }));
+          setDoctors(doctorsList);
+        } else {
+          console.error('Failed to fetch doctors');
+          setDoctors([]);
+        }
+      } catch (error) {
+        console.error('Error fetching doctors:', error);
+        setDoctors([]);
+      }
+    };
+
+    fetchDoctors();
   }, []);
 
   // Fetch appointments when date changes
@@ -85,7 +101,7 @@ export function AppointmentBookingView() {
   const generateTimeSlots = (date: string) => {
     const slots: TimeSlot[] = [];
     const startHour = 9;
-    const endHour = 17;
+    const endHour = 21;  // Now goes until 20:30 (8:30 PM)
 
     for (let hour = startHour; hour < endHour; hour++) {
       const time = `${String(hour).padStart(2, '0')}:00`;
@@ -102,13 +118,12 @@ export function AppointmentBookingView() {
     try {
       // Fetch appointments from backend and filter by date
       try {
-        const response = await fetch('http://localhost:8008/appointments');
+        const response = await fetch(API_ENDPOINTS.APPOINTMENTS);
         if (response.ok) {
           const data = await response.json();
           const appointments = data.appointments || [];
-          const dateStr = new Date(date).toDateString();
           const dayAppointments = appointments.filter(
-            (apt: Appointment) => new Date(apt.appointmentDate).toDateString() === dateStr
+            (apt: Appointment) => apt.appointmentDate === date
           );
           setBookedAppointments(dayAppointments);
           return;
@@ -131,7 +146,7 @@ export function AppointmentBookingView() {
 
     setSearching(true);
     try {
-      const response = await fetch(`http://127.0.0.1:8008/patients/search?q=${encodeURIComponent(query)}`);
+      const response = await fetch(`${API_ENDPOINTS.PATIENTS_SEARCH}?q=${encodeURIComponent(query)}`);
       if (response.ok) {
         const data = await response.json();
         const formattedResults = (data.results || []).map((r: any) => ({
@@ -178,7 +193,7 @@ export function AppointmentBookingView() {
 
     // Check if a patient with this name already exists
     try {
-      const response = await fetch(`http://127.0.0.1:8008/patients/search?q=${encodeURIComponent(newPatientName)}`);
+      const response = await fetch(`${API_ENDPOINTS.PATIENTS_SEARCH}?q=${encodeURIComponent(newPatientName)}`);
       if (response.ok) {
         const data = await response.json();
         if (data.results && data.results.length > 0) {
@@ -211,8 +226,9 @@ export function AppointmentBookingView() {
   };
 
   const isTimeSlotAvailable = (time: string): boolean => {
+    if (!selectedDoctor) return true;
     return !bookedAppointments.some(
-      (apt) => apt.appointmentTime === time && apt.status !== 'cancelled'
+      (apt) => apt.doctorId === selectedDoctor.id && apt.appointmentTime === time && apt.status !== 'cancelled'
     );
   };
 
@@ -246,6 +262,67 @@ export function AppointmentBookingView() {
     try {
       const appointmentId = `APT-${Date.now()}`;
       
+      // Step 1: If it's a new patient, save them to the backend first
+      if (isNewPatient && newRegistrationId) {
+        // Generate a default password from the registration ID (patient can change it later)
+        const defaultPassword = newRegistrationId.replace(/-/g, '').slice(0, 8).toLowerCase();
+        
+        const newPatientData = {
+          registrationId: newRegistrationId,
+          patientDetails: {
+            name: selectedPatient.name,
+            password: defaultPassword,
+            age: '',
+            sex: '',
+            phone: selectedPatient.contactInfo?.phone || '',
+            email: selectedPatient.contactInfo?.email || '',
+            address: '',
+            bloodType: '',
+            allergies: '',
+            emergencyContact: ''
+          },
+          presentingComplaints: {
+            complaints: [{ id: '1', complaint: '', duration: '' }],
+            history: { severity: '', onset: '', aggravating: '', relieving: '', associated: '' }
+          },
+          medicalHistory: {
+            medical: [],
+            surgical: [],
+            familyHistory: ''
+          },
+          drugHistory: {}
+        };
+
+        try {
+          console.log('📤 Attempting to save new patient with data:', newPatientData);
+          const patientResponse = await fetch(API_ENDPOINTS.PATIENTS_NEW, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newPatientData)
+          });
+
+          console.log('Patient save response status:', patientResponse.status);
+          
+          if (!patientResponse.ok) {
+            const errorData = await patientResponse.json();
+            console.error('❌ Failed to save new patient:', errorData);
+            setError(`Failed to save patient: ${JSON.stringify(errorData.detail || errorData)}`);
+          } else {
+            const savedPatient = await patientResponse.json();
+            console.log('✓ New patient saved to MongoDB with registrationId:', newRegistrationId, 'Response:', savedPatient);
+            // Small delay to ensure patient is fully persisted before creating appointment
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+        } catch (err) {
+          console.error('❌ Could not save patient data:', err);
+          setError(`Patient save error: ${err instanceof Error ? err.message : String(err)}`);
+          // Continue with appointment booking even if patient save fails
+        }
+      }
+      
+      // Verify we have the correct registrationId
+      console.log('🔍 Creating appointment with patientRegistrationId:', selectedPatient.registrationId, 'newRegistrationId:', newRegistrationId);
+      
       // Create appointment with QueuedPatient structure for queue system
       const queuedAppointment = {
         _id: appointmentId,
@@ -267,7 +344,7 @@ export function AppointmentBookingView() {
 
       // Try to save to MongoDB first
       try {
-        const response = await fetch('http://localhost:8008/appointments', {
+        const response = await fetch(API_ENDPOINTS.APPOINTMENTS, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
@@ -276,13 +353,14 @@ export function AppointmentBookingView() {
         });
         
         if (!response.ok) {
-          throw new Error('MongoDB save failed');
+          const errorData = await response.json();
+          throw new Error(errorData.detail || 'Failed to save appointment');
         }
         
         console.log('✓ Appointment saved to MongoDB');
       } catch (mongoErr) {
-        console.error('MongoDB appointment save failed:', mongoErr);
-        alert('Failed to save appointment to server. Please check the backend and try again.');
+        console.error('Appointment book error:', mongoErr);
+        setError(mongoErr instanceof Error ? mongoErr.message : 'Failed to book appointment');
         setLoading(false);
         return;
       }
@@ -310,259 +388,305 @@ export function AppointmentBookingView() {
     }
   };
 
+  const getTodayStr = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   const getAvailableTimeSlots = () => {
-    return timeSlots.filter(slot => isTimeSlotAvailable(slot.time));
+    if (!appointmentDate) return [];
+
+    const isToday = appointmentDate === getTodayStr();
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+
+    return timeSlots.filter(slot => {
+      // 1. If it's today, ensure the slot is in the future
+      if (isToday) {
+        const [slotHour, slotMinute] = slot.time.split(':').map(Number);
+        if (slotHour < currentHour || (slotHour === currentHour && slotMinute <= currentMinute)) {
+          return false;
+        }
+      }
+
+      // 2. Check if the slot is available for the selected doctor
+      return isTimeSlotAvailable(slot.time);
+    });
   };
 
   const getMinDate = () => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
+    return getTodayStr();
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white p-8 ml-16">
-      {/* Header */}
-      <div className="mb-10">
-        <div className="flex items-center justify-between mb-2">
-          <h1 className="text-4xl font-light tracking-tight">Appointment Booking</h1>
-        </div>
-        <div className="w-16 h-1 bg-gradient-to-r from-[#D4A574] to-transparent rounded-full"></div>
-      </div>
-
+    <div className="text-white space-y-8 animate-in fade-in duration-700">
       {/* Success/Error Messages */}
       {success && (
-        <div className="mb-8 bg-green-950/30 border border-green-900/50 rounded-xl p-4 flex items-center gap-3">
-          <CheckCircle className="w-5 h-5 text-green-400" />
-          <p className="text-green-400 text-sm font-medium">{success}</p>
+        <div className="bg-green-500/10 border border-green-500/20 rounded-2xl p-4 flex items-center gap-3 animate-in slide-in-from-top-2">
+          <div className="w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
+            <CheckCircle className="w-5 h-5 text-green-500" />
+          </div>
+          <div>
+            <p className="text-green-500 text-sm font-bold">Appointment Scheduled</p>
+            <p className="text-white/60 text-xs">{success}</p>
+          </div>
         </div>
       )}
 
       {error && (
-        <div className="mb-8 bg-red-950/30 border border-red-900/50 rounded-xl p-4 flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 text-red-400" />
+        <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-4 flex items-center gap-3 animate-in shake duration-500">
+          <div className="w-8 h-8 rounded-full bg-red-500/20 flex items-center justify-center">
+            <AlertCircle className="w-5 h-5 text-red-500" />
+          </div>
           <p className="text-red-400 text-sm font-medium">{error}</p>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column - Patient & Appointment Details */}
-        <div className="lg:col-span-2 space-y-8">
-          {/* Patient Selection */}
-          <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-8">
-            <h2 className="text-lg font-medium text-white mb-6 flex items-center gap-2">
-              <Users className="w-5 h-5 text-[#D4A574]" />
-              Patient Information
-            </h2>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Left Column - Booking Flow */}
+        <div className="lg:col-span-8 space-y-10">
+          
+          {/* STEP 1: PATIENT SELECTION */}
+          <section className="relative">
+            <div className="flex items-center gap-4 mb-6">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#D4A574] to-[#C89B67] flex items-center justify-center text-[#0a0a0a] shadow-lg shadow-[#D4A574]/20">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-white tracking-tight">Patient Information</h2>
+                <p className="text-[#6B6B6B] text-[10px] uppercase tracking-widest font-bold">Step 01 / Select Or Create</p>
+              </div>
+            </div>
 
             {selectedPatient ? (
-              <div className="bg-[#0a0a0a] border border-[#D4A574]/30 rounded-lg p-6 mb-4">
-                <div className="flex items-start justify-between">
+              <div className="bg-[#0c0c0c] border border-[#D4A574]/30 rounded-3xl p-6 flex items-center justify-between group hover:border-[#D4A574] transition-all duration-500 shadow-xl">
+                <div className="flex items-center gap-5">
+                  <div className="w-16 h-16 rounded-2xl bg-[#1a1a1a] flex items-center justify-center border border-[#2a2a2a] group-hover:border-[#D4A574]/30">
+                    <User className="w-8 h-8 text-[#D4A574]" />
+                  </div>
                   <div>
-                    <p className="text-xs text-[#8B8B8B] uppercase tracking-wider mb-1">Selected Patient</p>
-                    <h3 className="text-xl font-semibold text-white mb-2">{selectedPatient.name}</h3>
-                    <div className="space-y-1 text-sm text-[#8B8B8B]">
-                      <p>ID: <span className="text-[#D4A574] font-mono">{selectedPatient.registrationId}</span></p>
+                    <h3 className="text-2xl font-bold text-white leading-none mb-2">{selectedPatient.name}</h3>
+                    <div className="flex items-center gap-4 text-xs">
+                      <span className="bg-[#D4A574]/10 text-[#D4A574] px-2 py-1 rounded-md font-mono border border-[#D4A574]/20">{selectedPatient.registrationId}</span>
                       {selectedPatient.contactInfo?.phone && (
-                        <p>Phone: {selectedPatient.contactInfo.phone}</p>
-                      )}
-                      {selectedPatient.contactInfo?.email && (
-                        <p>Email: {selectedPatient.contactInfo.email}</p>
+                        <span className="text-[#6B6B6B] flex items-center gap-1">
+                          <Plus className="w-3 h-3 rotate-45" /> {selectedPatient.contactInfo.phone}
+                        </span>
                       )}
                     </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      setSelectedPatient(null);
-                      setIsNewPatient(false);
-                      setNewPatientName('');
-                    }}
-                    className="text-[#8B8B8B] hover:text-[#D4A574] hover:bg-[#1a1a1a] p-2 rounded transition-all"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
                 </div>
+                <button
+                  onClick={() => {
+                    setSelectedPatient(null);
+                    setIsNewPatient(false);
+                    setNewPatientName('');
+                  }}
+                  className="p-3 bg-[#1a1a1a] hover:bg-red-500/10 text-[#6B6B6B] hover:text-red-500 rounded-2xl transition-all"
+                  title="Remove patient"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             ) : (
-              <div className="space-y-4">
-                {/* Existing Patient Search */}
-                <div>
-                  <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-3">
-                    Search Existing Patient
-                  </label>
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8B8B8B]" />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Search Box */}
+                <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-3xl p-6 hover:border-[#2a2a2a] transition-all shadow-lg">
+                  <label className="text-[10px] font-bold text-[#8B8B8B] uppercase tracking-widest mb-4 block italic">Find existing record</label>
+                  <div className="relative group">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#444] group-focus-within:text-[#D4A574] transition-colors" />
                     <Input
                       type="text"
-                      placeholder="Search by name or registration ID..."
+                      placeholder="Name or Patient ID..."
                       value={patientSearch}
                       onChange={(e) => {
                         setPatientSearch(e.target.value);
                         searchPatients(e.target.value);
                         setIsNewPatient(false);
                       }}
-                      className="pl-10 bg-[#0a0a0a] border border-[#1a1a1a] hover:border-[#2a2a2a] focus:border-[#D4A574] text-white text-sm focus:outline-none transition-colors"
+                      className="pl-12 h-12 bg-[#050505] border-[#1a1a1a] rounded-2xl focus:border-[#D4A574]/50 focus:ring-0 text-white placeholder:text-[#333]"
                     />
                   </div>
 
-                  {/* Search Results */}
+                  {/* Search Results Dropdown-like list */}
                   {searchResults.length > 0 && (
-                    <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+                    <div className="mt-4 space-y-2 max-h-[250px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[#1a1a1a]">
                       {searchResults.map((patient) => (
                         <button
                           key={patient._id}
                           onClick={() => handleSelectPatient(patient)}
-                          className="w-full text-left bg-[#0a0a0a] border border-[#1a1a1a] hover:border-[#D4A574] rounded-lg p-3 transition-all group"
+                          className="w-full text-left bg-[#080808] border border-[#1a1a1a] hover:border-[#D4A574] p-4 rounded-2xl transition-all group flex items-center justify-between"
                         >
-                          <p className="font-medium text-white group-hover:text-[#D4A574]">{patient.name}</p>
-                          <p className="text-xs text-[#8B8B8B]">{patient.registrationId}</p>
+                          <div>
+                            <p className="text-sm font-bold text-white group-hover:text-[#D4A574] transition-colors">{patient.name}</p>
+                            <p className="text-[10px] font-mono text-[#444] group-hover:text-[#D4A574]/50 transition-colors uppercase tracking-widest">{patient.registrationId}</p>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[#222] group-hover:text-[#D4A574] transition-all group-hover:translate-x-1" />
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* New Patient Toggle */}
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-[#1a1a1a]"></div>
-                  </div>
-                  <div className="relative flex justify-center text-xs">
-                    <span className="px-2 bg-[#0f0f0f] text-[#8B8B8B]">OR</span>
-                  </div>
-                </div>
-
-                {/* New Patient Form */}
-                <button
-                  onClick={() => setIsNewPatient(!isNewPatient)}
-                  className="w-full py-3 bg-[#D4A574]/10 border border-[#D4A574]/30 hover:border-[#D4A574] rounded-lg text-[#D4A574] font-medium transition-all flex items-center justify-center gap-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  Create New Patient
-                </button>
-
-                {isNewPatient && (
-                  <div className="space-y-3 pt-4 border-t border-[#1a1a1a]">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">
-                        Patient Name *
-                      </label>
-                      <Input
-                        type="text"
-                        placeholder="Enter patient name"
-                        value={newPatientName}
-                        onChange={(e) => setNewPatientName(e.target.value)}
-                        className="bg-[#0a0a0a] border border-[#1a1a1a] focus:border-[#D4A574] text-white text-sm focus:outline-none transition-colors"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">
-                        Phone Number
-                      </label>
-                      <Input
-                        type="tel"
-                        placeholder="Enter phone number"
-                        value={newPatientPhone}
-                        onChange={(e) => setNewPatientPhone(e.target.value)}
-                        className="bg-[#0a0a0a] border border-[#1a1a1a] focus:border-[#D4A574] text-white text-sm focus:outline-none transition-colors"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">
-                        Email Address
-                      </label>
-                      <Input
-                        type="email"
-                        placeholder="Enter email address"
-                        value={newPatientEmail}
-                        onChange={(e) => setNewPatientEmail(e.target.value)}
-                        className="bg-[#0a0a0a] border border-[#1a1a1a] focus:border-[#D4A574] text-white text-sm focus:outline-none transition-colors"
-                      />
-                    </div>
-
-                    <Button
-                      onClick={handleCreateNewPatient}
-                      className="w-full bg-[#D4A574] hover:bg-[#C9955E] text-[#0a0a0a] font-semibold"
+                {/* Create New patient button / indicator */}
+                <div className={`transition-all duration-500 ${isNewPatient ? 'md:col-span-2' : ''}`}>
+                  {!isNewPatient ? (
+                    <button
+                      onClick={() => setIsNewPatient(true)}
+                      className="w-full h-full min-h-[140px] bg-[#0f0f0f] border border-[#1a1a1a] border-dashed rounded-3xl flex flex-col items-center justify-center gap-3 hover:bg-[#121212] hover:border-[#D4A574]/50 transition-all text-[#6B6B6B] hover:text-[#D4A574] group shadow-lg"
                     >
-                      Create Patient & Generate ID
-                    </Button>
-
-                    {newRegistrationId && (
-                      <div className="bg-[#D4A574]/10 border border-[#D4A574]/30 rounded-lg p-3">
-                        <p className="text-xs text-[#8B8B8B] mb-1">Generated Registration ID</p>
-                        <p className="text-sm font-mono text-[#D4A574] font-semibold">{newRegistrationId}</p>
+                      <div className="p-3 bg-[#1a1a1a] rounded-2xl group-hover:bg-[#D4A574] group-hover:text-[#0a0a0a] transition-all">
+                        <Plus className="w-6 h-6" />
                       </div>
-                    )}
-                  </div>
-                )}
+                      <span className="text-sm font-bold uppercase tracking-widest">Register New Patient</span>
+                    </button>
+                  ) : (
+                    <div className="bg-[#0f0f0f] border border-[#D4A574]/20 rounded-3xl p-8 shadow-2xl animate-in fade-in zoom-in-95">
+                      <div className="flex items-center justify-between mb-8">
+                        <h3 className="text-lg font-bold text-white">Create New Patient Record</h3>
+                        <button onClick={() => setIsNewPatient(false)} className="text-[#6B6B6B] hover:text-white"><X className="w-5 h-5" /></button>
+                      </div>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-4">
+                          <div>
+                            <label className="text-[10px] font-bold text-[#6B6B6B] uppercase tracking-widest block mb-2">Full Name *</label>
+                            <Input
+                              placeholder="Enter legal name"
+                              value={newPatientName}
+                              onChange={(e) => setNewPatientName(e.target.value)}
+                              className="bg-[#0a0a0a] border-[#1a1a1a] h-12 rounded-xl focus:border-[#D4A574]/50"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-bold text-[#6B6B6B] uppercase tracking-widest block mb-2">Contact Number</label>
+                            <Input
+                              placeholder="+91 XXXXX XXXXX"
+                              value={newPatientPhone}
+                              onChange={(e) => setNewPatientPhone(e.target.value)}
+                              className="bg-[#0a0a0a] border-[#1a1a1a] h-12 rounded-xl focus:border-[#D4A574]/50"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-4">
+                          <div>
+                            <label className="text-[10px] font-bold text-[#6B6B6B] uppercase tracking-widest block mb-2">Email (Optional)</label>
+                            <Input
+                              placeholder="patient@email.com"
+                              value={newPatientEmail}
+                              onChange={(e) => setNewPatientEmail(e.target.value)}
+                              className="bg-[#0a0a0a] border-[#1a1a1a] h-12 rounded-xl focus:border-[#D4A574]/50"
+                            />
+                          </div>
+                          <div className="flex items-end pt-2">
+                            <Button
+                              onClick={handleCreateNewPatient}
+                              className="w-full h-12 bg-gradient-to-r from-[#D4A574] to-[#C89B67] hover:scale-[1.05] active:scale-[0.98] transition-all text-[#0a0a0a] font-bold rounded-xl shadow-xl shadow-[#D4A574]/20"
+                            >
+                              Confirm Registration
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Appointment Details */}
+          {/* STEP 2: DOCTOR & SCHEDULE */}
           {selectedPatient && (
-            <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-8">
-              <h2 className="text-lg font-medium text-white mb-6 flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-[#D4A574]" />
-                Appointment Details
-              </h2>
-
-              <div className="space-y-6">
-                {/* Date Selection */}
-                <div>
-                  <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-3">
-                    Appointment Date *
-                  </label>
-                  <Input
-                    type="date"
-                    value={appointmentDate}
-                    onChange={(e) => setAppointmentDate(e.target.value)}
-                    min={getMinDate()}
-                    className="bg-[#0a0a0a] border border-[#1a1a1a] focus:border-[#D4A574] text-white text-sm focus:outline-none transition-colors"
-                  />
+            <section className="space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-500">
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 rounded-2xl bg-[#1a1a1a] border border-[#2a2a2a] flex items-center justify-center text-[#D4A574]">
+                  <Calendar className="w-5 h-5" />
                 </div>
-
-                {/* Doctor Selection */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-3">
-                    Select Doctor *
-                  </label>
-                  <div className="grid grid-cols-1 gap-2">
-                    {doctors.map((doctor) => (
-                      <button
-                        key={doctor.id}
-                        onClick={() => setSelectedDoctor(doctor)}
-                        className={`text-left p-4 rounded-lg border-2 transition-all ${
-                          selectedDoctor?.id === doctor.id
-                            ? 'border-[#D4A574] bg-[#D4A574]/10'
-                            : 'border-[#1a1a1a] bg-[#0a0a0a] hover:border-[#2a2a2a]'
-                        }`}
-                      >
-                        <p className="font-medium text-white">{doctor.name}</p>
-                        <p className="text-xs text-[#8B8B8B] mt-1">{doctor.specialization}</p>
-                      </button>
-                    ))}
+                  <h2 className="text-xl font-bold text-white tracking-tight">Schedule Visit</h2>
+                  <p className="text-[#6B6B6B] text-[10px] uppercase tracking-widest font-bold">Step 02 / Select Date & Doctor</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Date Side */}
+                <div className="space-y-6">
+                  <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-3xl p-6 shadow-lg">
+                    <label className="text-[10px] font-bold text-[#8B8B8B] uppercase tracking-widest mb-4 block">Select Date</label>
+                    <div className="relative">
+                      <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#D4A574]" />
+                      <Input
+                        type="date"
+                        value={appointmentDate}
+                        onChange={(e) => setAppointmentDate(e.target.value)}
+                        min={getMinDate()}
+                        className="pl-12 h-14 bg-[#0a0a0a] border-[#1a1a1a] rounded-2xl focus:border-[#D4A574] text-white focus:ring-0 text-lg font-light"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Doctor List */}
+                  <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-3xl p-6 shadow-lg">
+                    <label className="text-[10px] font-bold text-[#8B8B8B] uppercase tracking-widest mb-4 block">Available Specialist</label>
+                    <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[#1a1a1a]">
+                      {doctors.map((doctor) => (
+                        <button
+                          key={doctor.id}
+                          onClick={() => setSelectedDoctor(doctor)}
+                          className={`w-full text-left p-4 rounded-2xl border-2 transition-all duration-300 relative overflow-hidden group ${
+                            selectedDoctor?.id === doctor.id
+                              ? 'border-[#D4A574] bg-[#D4A574]/5'
+                              : 'border-[#1a1a1a] bg-[#0a0a0a] hover:border-[#2a2a2a]'
+                          }`}
+                        >
+                          {selectedDoctor?.id === doctor.id && (
+                            <div className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 bg-[#D4A574] rounded-full flex items-center justify-center text-[#0a0a0a]">
+                              <CheckCircle className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="flex items-center gap-4">
+                            <div className={`p-2 rounded-xl transition-colors ${selectedDoctor?.id === doctor.id ? 'bg-[#D4A574] text-[#0a0a0a]' : 'bg-[#1a1a1a] text-[#444] group-hover:text-[#D4A574]'}`}>
+                              <Stethoscope className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-bold text-white">{doctor.name}</p>
+                              <p className="text-[10px] text-[#6B6B6B] uppercase tracking-wider">{doctor.specialization}</p>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Time Selection */}
-                {appointmentDate && (
-                  <div>
-                    <label className="block text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-3">
-                      Select Time Slot *
-                    </label>
-                    <div className="bg-[#0a0a0a] border border-[#1a1a1a] rounded-lg p-4">
+                {/* Time Grid Side */}
+                <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-3xl p-6 shadow-lg flex flex-col h-full">
+                  <div className="flex items-center justify-between mb-6">
+                    <label className="text-[10px] font-bold text-[#8B8B8B] uppercase tracking-widest">Select Available Time</label>
+                    {appointmentDate && selectedDoctor && getAvailableTimeSlots().length > 0 && (
+                      <span className="bg-green-500/10 text-green-500 text-[10px] font-bold px-2 py-1 rounded-lg">Available Slots Found</span>
+                    )}
+                    {appointmentDate && selectedDoctor && getAvailableTimeSlots().length === 0 && (
+                      <span className="bg-red-500/10 text-red-500 text-[10px] font-bold px-2 py-1 rounded-lg">No Slots Available</span>
+                    )}
+                  </div>
+                  
+                  {appointmentDate ? (
+                    <div className="flex-1">
                       {getAvailableTimeSlots().length > 0 ? (
-                        <div className="grid grid-cols-4 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                           {getAvailableTimeSlots().map((slot) => (
                             <button
                               key={slot.time}
                               onClick={() => setSelectedTime(slot.time)}
-                              className={`py-2 px-3 rounded-lg border transition-all text-sm font-medium ${
+                              className={`py-4 rounded-2xl border-2 transition-all text-xs font-bold tracking-widest ${
                                 selectedTime === slot.time
-                                  ? 'bg-[#D4A574] text-[#0a0a0a] border-[#D4A574]'
-                                  : 'bg-[#1a1a1a] text-white border-[#2a2a2a] hover:border-[#D4A574]'
+                                  ? 'bg-[#D4A574] text-[#0a0a0a] border-[#D4A574] shadow-lg shadow-[#D4A574]/20'
+                                  : 'bg-[#0a0a0a] text-white border-[#1a1a1a] hover:border-[#D4A574]/50'
                               }`}
                             >
                               {slot.time}
@@ -570,91 +694,133 @@ export function AppointmentBookingView() {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-sm text-[#8B8B8B] text-center py-4">No available time slots for this date</p>
+                        <div className="h-full flex flex-col items-center justify-center text-[#333] border-2 border-dashed border-[#1a1a1a] rounded-3xl p-8 text-center">
+                          <Clock className="w-8 h-8 mb-3 opacity-20" />
+                          <p className="text-sm font-medium">No slots on this date</p>
+                          <p className="text-[10px] mt-1 italic">Try selecting a different day</p>
+                        </div>
                       )}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="h-full flex flex-col items-center justify-center text-[#333] border-2 border-dashed border-[#1a1a1a] rounded-3xl p-8 text-center">
+                      <CalendarPlus className="w-10 h-10 mb-3 opacity-10" />
+                      <p className="text-sm font-medium">Date Required</p>
+                      <p className="text-[10px] mt-1 italic">Select a date to unlock time slots</p>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            </section>
           )}
         </div>
 
-        {/* Right Column - Summary & Booking */}
-        <div className="lg:col-span-1">
-          <div className="sticky top-8 bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-8 h-fit">
-            <h2 className="text-lg font-medium text-white mb-6">Booking Summary</h2>
-
-            <div className="space-y-6">
-              {/* Patient Summary */}
-              <div>
-                <p className="text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">Patient</p>
-                {selectedPatient ? (
-                  <div className="bg-[#0a0a0a] rounded-lg p-3 border border-[#1a1a1a]">
-                    <p className="font-medium text-white">{selectedPatient.name}</p>
-                    <p className="text-xs text-[#D4A574] font-mono mt-1">{selectedPatient.registrationId}</p>
+        {/* Right Column - Booking Summary (The Ticket) */}
+        {selectedPatient && (
+          <div className="lg:col-span-4 lg:block">
+            <div className="sticky top-0 space-y-6">
+              <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-[40px] overflow-hidden shadow-2xl flex flex-col relative">
+                {/* Ticket Top */}
+                <div className="bg-[#121212] p-8 border-b border-dashed border-[#2a2a2a] relative">
+                  {/* Decorative punched holes */}
+                  <div className="absolute -left-3 -bottom-3 w-6 h-6 bg-[#050505] rounded-full border-r border-[#1a1a1a]"></div>
+                  <div className="absolute -right-3 -bottom-3 w-6 h-6 bg-[#050505] rounded-full border-l border-[#1a1a1a]"></div>
+                  
+                  <div className="flex items-center gap-3 mb-6">
+                    <div className="p-2 bg-[#D4A574]/10 rounded-xl text-[#D4A574]">
+                      <ClipboardList className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-[0.2em]">Booking Summary</h3>
                   </div>
-                ) : (
-                  <p className="text-xs text-[#5a5a5a]">Not selected</p>
-                )}
-              </div>
 
-              {/* Doctor Summary */}
-              <div>
-                <p className="text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">Doctor</p>
-                {selectedDoctor ? (
-                  <div className="bg-[#0a0a0a] rounded-lg p-3 border border-[#1a1a1a]">
-                    <p className="font-medium text-white">{selectedDoctor.name}</p>
-                    <p className="text-xs text-[#8B8B8B] mt-1">{selectedDoctor.specialization}</p>
+                  <div className="space-y-6">
+                    {/* Summary: Patient */}
+                    <div>
+                      <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2">Patient Details</p>
+                      <div className="animate-in fade-in slide-in-from-left-2 transition-all">
+                        <p className="text-lg font-bold text-white leading-tight">{selectedPatient.name}</p>
+                        <p className="text-xs font-mono text-[#D4A574] tracking-tighter mt-1">{selectedPatient.registrationId}</p>
+                      </div>
+                    </div>
+
+                    {/* Summary: Doctor */}
+                    <div>
+                      <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2">Consultant Specialist</p>
+                      {selectedDoctor ? (
+                        <div className="animate-in fade-in slide-in-from-left-2 transition-all">
+                          <p className="text-sm font-bold text-white">{selectedDoctor.name}</p>
+                          <p className="text-[10px] text-[#6B6B6B] uppercase tracking-widest">{selectedDoctor.specialization}</p>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-[#222] italic">None selected</p>
+                      )}
+                    </div>
                   </div>
-                ) : (
-                  <p className="text-xs text-[#5a5a5a]">Not selected</p>
-                )}
+                </div>
+
+                {/* Ticket Bottom */}
+                <div className="p-8 space-y-8 bg-[#0f0f0f]">
+                  <div className="grid grid-cols-2 gap-8">
+                    <div>
+                      <label className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2 block">Visit Date</label>
+                      {appointmentDate ? (
+                        <div className="flex items-center gap-2 text-white font-bold text-sm">
+                           <Calendar className="w-3.5 h-3.5 text-[#D4A574]" />
+                           {new Date(appointmentDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-[#222]">N/A</span>
+                      )}
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2 block">Scheduled Time</label>
+                      {selectedTime ? (
+                        <div className="flex items-center gap-2 text-white font-bold text-sm">
+                           <Clock className="w-3.5 h-3.5 text-[#D4A574]" />
+                           {selectedTime}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-[#222]">N/A</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-6 border-t border-[#1a1a1a]">
+                    <Button
+                      onClick={handleBookAppointment}
+                      disabled={loading || !selectedPatient || !selectedDoctor || !appointmentDate || !selectedTime}
+                      className={`w-full h-16 rounded-2xl font-bold uppercase tracking-widest transition-all shadow-xl ${
+                        !selectedPatient || !selectedDoctor || !appointmentDate || !selectedTime
+                          ? 'bg-[#1a1a1a] text-[#333] border border-[#2a2a2a] cursor-not-allowed'
+                          : 'bg-gradient-to-r from-[#D4A574] to-[#C89B67] text-[#0a0a0a] hover:scale-[1.02] active:scale-[0.98]'
+                      }`}
+                    >
+                      {loading ? (
+                        <div className="flex items-center gap-2">
+                          <div className="w-4 h-4 border-2 border-[#0a0a0a]/30 border-t-[#0a0a0a] rounded-full animate-spin"></div>
+                          Processing...
+                        </div>
+                      ) : (
+                        'Confirm Appointment'
+                      )}
+                    </Button>
+                    <p className="text-center text-[9px] text-[#333] mt-4 uppercase tracking-widest italic font-medium">Valid for current billing session only</p>
+                  </div>
+                </div>
               </div>
 
-              {/* Date & Time Summary */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">Date</p>
-                  {appointmentDate ? (
-                    <p className="text-sm font-mono text-white">{new Date(appointmentDate).toLocaleDateString()}</p>
-                  ) : (
-                    <p className="text-xs text-[#5a5a5a]">Not selected</p>
-                  )}
+              {/* Quick Tips */}
+              <div className="bg-[#D4A574]/5 border border-[#D4A574]/10 rounded-3xl p-6">
+                <div className="flex items-center gap-2 mb-3">
+                  <AlertCircle className="w-4 h-4 text-[#D4A574]" />
+                  <h4 className="text-[10px] font-bold text-white uppercase tracking-widest">Efficiency Tip</h4>
                 </div>
-                <div>
-                  <p className="text-xs font-semibold text-[#8B8B8B] uppercase tracking-wider mb-2">Time</p>
-                  {selectedTime ? (
-                    <p className="text-sm font-mono text-[#D4A574]">{selectedTime}</p>
-                  ) : (
-                    <p className="text-xs text-[#5a5a5a]">Not selected</p>
-                  )}
-                </div>
+                <p className="text-[10px] text-[#6B6B6B] leading-relaxed">
+                  Check-ins are automatically pushed to the <span className="text-[#D4A574]">Appt Queue</span> after confirmation. Inform the patient to arrive 15 mins early.
+                </p>
               </div>
-
-              {/* Booked Appointments Info */}
-              {bookedAppointments.length > 0 && (
-                <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
-                  <p className="text-xs text-[#8B8B8B] font-semibold mb-2">Booked Slots Today: {bookedAppointments.length}</p>
-                  <p className="text-xs text-[#8B8B8B]">Available: {getAvailableTimeSlots().length}</p>
-                </div>
-              )}
-
-              {/* Book Button */}
-              <Button
-                onClick={handleBookAppointment}
-                disabled={!selectedPatient || !selectedDoctor || !appointmentDate || !selectedTime || loading}
-                className="w-full bg-[#D4A574] hover:bg-[#C9955E] disabled:opacity-50 disabled:cursor-not-allowed text-[#0a0a0a] font-semibold py-3 transition-all"
-              >
-                {loading ? 'Booking...' : 'Confirm Appointment'}
-              </Button>
-
-              <p className="text-xs text-[#8B8B8B] text-center">
-                All fields marked with * are required
-              </p>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

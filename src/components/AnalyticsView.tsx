@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, Area, AreaChart, ComposedChart } from 'recharts';
 import { TrendingUp, Eye, Activity, Users, Calendar } from 'lucide-react';
+import API_ENDPOINTS from '../config/api';
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
@@ -41,11 +42,11 @@ export function AnalyticsView({ registrationId }: AnalyticsViewProps) {
     setLoading(true);
     try {
       const [iopRes, vaRes, visitsRes, iopDistRes, procsRes] = await Promise.all([
-        fetch(`http://localhost:8008/api/analytics/patient/${regId}/iop-trend`),
-        fetch(`http://localhost:8008/api/analytics/patient/${regId}/visual-acuity`),
-        fetch(`http://localhost:8008/api/analytics/patient/${regId}/visits`),
-        fetch(`http://localhost:8008/api/analytics/patient/${regId}/iop-distribution`),
-        fetch(`http://localhost:8008/api/analytics/patient/${regId}/procedures`)
+        fetch(API_ENDPOINTS.ANALYTICS_IOP_TREND(regId)),
+        fetch(API_ENDPOINTS.ANALYTICS_VISUAL_ACUITY(regId)),
+        fetch(API_ENDPOINTS.ANALYTICS_VISITS(regId)),
+        fetch(API_ENDPOINTS.ANALYTICS_IOP_DISTRIBUTION(regId)),
+        fetch(API_ENDPOINTS.ANALYTICS_PROCEDURES(regId))
       ]);
 
       const iop = await iopRes.json();

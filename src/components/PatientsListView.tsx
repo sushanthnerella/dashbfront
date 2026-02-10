@@ -3,6 +3,7 @@ import { Search, Calendar, X, ChevronRight, Filter } from 'lucide-react';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
+import API_ENDPOINTS from '../config/api';
 
 interface Patient {
   _id?: string;
@@ -48,7 +49,7 @@ export function PatientsListView() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch('http://127.0.0.1:8008/patients/all');
+      const response = await fetch(API_ENDPOINTS.PATIENTS_ALL);
       
       if (!response.ok) {
         throw new Error('Failed to fetch patients');
@@ -79,9 +80,18 @@ export function PatientsListView() {
     if (selectedDate) {
       filtered = filtered.filter(p => {
         if (!p.created_at && !p.lastUpdated) return false;
-        const patientDate = new Date(p.created_at || p.lastUpdated).toDateString();
+        
+        const dateStr = p.created_at || p.lastUpdated;
+        const patientDate = new Date(dateStr);
+        
+        // Skip invalid dates (including epoch 1970)
+        if (isNaN(patientDate.getTime()) || patientDate.getFullYear() === 1970) {
+          return false;
+        }
+        
+        const patientDateStr = patientDate.toDateString();
         const filterDate = new Date(selectedDate).toDateString();
-        return patientDate === filterDate;
+        return patientDateStr === filterDate;
       });
     }
     // If no date filter, show all patients
@@ -99,7 +109,16 @@ export function PatientsListView() {
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    if (!dateString) return 'Not registered';
+    
+    const date = new Date(dateString);
+    
+    // Check if date is valid and not the Unix epoch (1970-01-01)
+    if (isNaN(date.getTime()) || date.getFullYear() === 1970) {
+      return 'Not registered';
+    }
+    
+    return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -107,7 +126,16 @@ export function PatientsListView() {
   };
 
   const formatTime = (dateString: string) => {
-    return new Date(dateString).toLocaleTimeString('en-US', {
+    if (!dateString) return 'N/A';
+    
+    const date = new Date(dateString);
+    
+    // Check if date is valid and not the Unix epoch
+    if (isNaN(date.getTime()) || date.getFullYear() === 1970) {
+      return 'N/A';
+    }
+    
+    return date.toLocaleTimeString('en-US', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: true

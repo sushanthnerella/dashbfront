@@ -1,8 +1,8 @@
 // SpecialExaminationCard.tsx
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { ScanEye, Microscope, Trash2, Plus, Check, X } from 'lucide-react';
 import { ExpandableCard } from './ExpandableCard';
-import { EditableText } from './EditableText';
+import { EditableText, EditableTextHandle } from './EditableText';
 import { CardHeader } from './CardHeader';
 
 /**
@@ -43,6 +43,8 @@ export function SpecialExaminationCard({
   updateData,
   isEditable = false,
 }: SpecialExaminationCardProps) {
+  const fieldRefs = useRef<{ [key: string]: EditableTextHandle | null }>({});
+
   // Safe getter with path traversal
   const get = (keys: string[], def: any = undefined) => {
     try {
@@ -179,34 +181,42 @@ export function SpecialExaminationCard({
       <div>
         <div className="flex items-center gap-2 mb-3">
           <ScanEye className="w-4 h-4 text-[#D4A574]" />
-          <h4 className="text-[#D4A574]">Indirect Ophthalmoscopy</h4>
+          <h4 className="text-[#D4A574] text-xl">Indirect Ophthalmoscopy</h4>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['indirect-od']?.startEditing()}
+          >
             <div className="mb-2">
-              <span className="text-[#8B8B8B] text-xs">OD (Right Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OD (Right Eye)</span>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
               <EditableText
+                ref={(el) => fieldRefs.current['indirect-od'] = el}
                 value={indirectOphthalmoscopy.od}
                 onSave={(val) => updateField(['indirectOphthalmoscopy', 'od'], val)}
-                className="text-white text-xs"
+                className="text-white text-xl"
                 placeholder="Enter OD findings"
                 isEditable={editableProp}
               />
             </div>
           </div>
 
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['indirect-os']?.startEditing()}
+          >
             <div className="mb-2">
-              <span className="text-[#8B8B8B] text-xs">OS (Left Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OS (Left Eye)</span>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
               <EditableText
+                ref={(el) => fieldRefs.current['indirect-os'] = el}
                 value={indirectOphthalmoscopy.os}
                 onSave={(val) => updateField(['indirectOphthalmoscopy', 'os'], val)}
-                className="text-white text-xs"
+                className="text-white text-xl"
                 placeholder="Enter OS findings"
                 isEditable={editableProp}
               />
@@ -219,34 +229,42 @@ export function SpecialExaminationCard({
       <div>
         <div className="flex items-center gap-2 mb-3">
           <Microscope className="w-4 h-4 text-[#D4A574]" />
-          <h4 className="text-[#D4A574]">Gonioscopy (Angle Assessment)</h4>
+          <h4 className="text-[#D4A574] text-xl">Gonioscopy (Angle Assessment)</h4>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['gonioscopy-od']?.startEditing()}
+          >
             <div className="mb-2">
-              <span className="text-[#8B8B8B] text-xs">OD (Right Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OD (Right Eye)</span>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
               <EditableText
+                ref={(el) => fieldRefs.current['gonioscopy-od'] = el}
                 value={gonioscopy.od}
                 onSave={(val) => updateField(['gonioscopy', 'od'], val)}
-                className="text-white text-xs"
+                className="text-white text-xl"
                 placeholder="Enter OD gonioscopy"
                 isEditable={editableProp}
               />
             </div>
           </div>
 
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['gonioscopy-os']?.startEditing()}
+          >
             <div className="mb-2">
-              <span className="text-[#8B8B8B] text-xs">OS (Left Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OS (Left Eye)</span>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
               <EditableText
+                ref={(el) => fieldRefs.current['gonioscopy-os'] = el}
                 value={gonioscopy.os}
                 onSave={(val) => updateField(['gonioscopy', 'os'], val)}
-                className="text-white text-xs"
+                className="text-white text-xl"
                 placeholder="Enter OS gonioscopy"
                 isEditable={editableProp}
               />
@@ -257,20 +275,24 @@ export function SpecialExaminationCard({
 
       {/* Slit Lamp */}
       <div>
-        <h4 className="text-[#D4A574] mb-3">Slit Lamp Biomicroscopy</h4>
+        <h4 className="text-[#D4A574] text-xl mb-3">Slit Lamp Biomicroscopy</h4>
 
         <div className="grid grid-cols-2 gap-4">
           {/* OD */}
           <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-4">
-            <h5 className="text-[#D4A574] text-xs mb-3">OD (Right Eye)</h5>
-            <div className="space-y-2">
+            <h5 className="text-[#D4A574] text-xl mb-3">OD (Right Eye)</h5>
+            <div className="space-y-4">
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Cornea</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Cornea</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-od-cornea']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-od-cornea'] = el}
                     value={slitLamp.od?.cornea || ''}
                     onSave={(val) => updateField(['slitLamp', 'od', 'cornea'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Cornea findings"
                     isEditable={editableProp}
                   />
@@ -278,12 +300,16 @@ export function SpecialExaminationCard({
               </div>
 
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Anterior Chamber</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Anterior Chamber</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-od-ac']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-od-ac'] = el}
                     value={slitLamp.od?.ac || ''}
                     onSave={(val) => updateField(['slitLamp', 'od', 'ac'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Anterior chamber findings"
                     isEditable={editableProp}
                   />
@@ -291,12 +317,16 @@ export function SpecialExaminationCard({
               </div>
 
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Lens</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Lens</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-od-lens']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-od-lens'] = el}
                     value={slitLamp.od?.lens || ''}
                     onSave={(val) => updateField(['slitLamp', 'od', 'lens'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Lens findings"
                     isEditable={editableProp}
                   />
@@ -304,12 +334,16 @@ export function SpecialExaminationCard({
               </div>
 
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Vitreous</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Vitreous</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-od-vitreous']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-od-vitreous'] = el}
                     value={slitLamp.od?.vitreous || ''}
                     onSave={(val) => updateField(['slitLamp', 'od', 'vitreous'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Vitreous findings"
                     isEditable={editableProp}
                   />
@@ -320,15 +354,19 @@ export function SpecialExaminationCard({
 
           {/* OS */}
           <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-4">
-            <h5 className="text-[#D4A574] text-xs mb-3">OS (Left Eye)</h5>
-            <div className="space-y-2">
+            <h5 className="text-[#D4A574] text-xl mb-3">OS (Left Eye)</h5>
+            <div className="space-y-4">
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Cornea</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Cornea</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-os-cornea']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-os-cornea'] = el}
                     value={slitLamp.os?.cornea || ''}
                     onSave={(val) => updateField(['slitLamp', 'os', 'cornea'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Cornea findings"
                     isEditable={editableProp}
                   />
@@ -336,12 +374,16 @@ export function SpecialExaminationCard({
               </div>
 
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Anterior Chamber</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Anterior Chamber</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-os-ac']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-os-ac'] = el}
                     value={slitLamp.os?.ac || ''}
                     onSave={(val) => updateField(['slitLamp', 'os', 'ac'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Anterior chamber findings"
                     isEditable={editableProp}
                   />
@@ -349,12 +391,16 @@ export function SpecialExaminationCard({
               </div>
 
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Lens</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Lens</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-os-lens']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-os-lens'] = el}
                     value={slitLamp.os?.lens || ''}
                     onSave={(val) => updateField(['slitLamp', 'os', 'lens'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Lens findings"
                     isEditable={editableProp}
                   />
@@ -362,12 +408,16 @@ export function SpecialExaminationCard({
               </div>
 
               <div>
-                <div className="text-[#8B8B8B] text-xs mb-1">Vitreous</div>
-                <div onClick={(e) => e.stopPropagation()}>
+                <div className="text-[#8B8B8B] text-xl mb-1">Vitreous</div>
+                <div 
+                  className="cursor-pointer hover:bg-[#2a2a2a] transition-colors p-1 rounded"
+                  onClick={() => fieldRefs.current['slitLamp-os-vitreous']?.startEditing()}
+                >
                   <EditableText
+                    ref={(el) => fieldRefs.current['slitLamp-os-vitreous'] = el}
                     value={slitLamp.os?.vitreous || ''}
                     onSave={(val) => updateField(['slitLamp', 'os', 'vitreous'], val)}
-                    className="text-white text-xs"
+                    className="text-white text-xl"
                     placeholder="Vitreous findings"
                     isEditable={editableProp}
                   />
@@ -380,17 +430,21 @@ export function SpecialExaminationCard({
 
       {/* Pachymetry */}
       <div>
-        <h4 className="text-[#D4A574] mb-3">Pachymetry (Corneal Thickness)</h4>
+        <h4 className="text-[#D4A574] text-xl mb-3">Pachymetry (Corneal Thickness)</h4>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['pachymetry-od']?.startEditing()}
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[#8B8B8B] text-xs">OD (Right Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OD (Right Eye)</span>
               <div onClick={(e) => e.stopPropagation()}>
                 <EditableText
+                  ref={(el) => fieldRefs.current['pachymetry-od'] = el}
                   value={pachymetry.od}
                   onSave={(val) => updateField(['pachymetry', 'od'], val)}
-                  className="text-white text-xs text-right"
+                  className="text-white text-xl text-right"
                   placeholder="e.g., 545 μm"
                   isEditable={editableProp}
                 />
@@ -398,14 +452,18 @@ export function SpecialExaminationCard({
             </div>
           </div>
 
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['pachymetry-os']?.startEditing()}
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[#8B8B8B] text-xs">OS (Left Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OS (Left Eye)</span>
               <div onClick={(e) => e.stopPropagation()}>
                 <EditableText
+                  ref={(el) => fieldRefs.current['pachymetry-os'] = el}
                   value={pachymetry.os}
                   onSave={(val) => updateField(['pachymetry', 'os'], val)}
-                  className="text-white text-xs text-right"
+                  className="text-white text-xl text-right"
                   placeholder="e.g., 548 μm"
                   isEditable={editableProp}
                 />
@@ -417,33 +475,41 @@ export function SpecialExaminationCard({
 
       {/* Specular Microscopy */}
       <div>
-        <h4 className="text-[#D4A574] mb-3">Specular Microscopy (Endothelial Cell Count)</h4>
+        <h4 className="text-[#D4A574] text-xl mb-3">Specular Microscopy (Endothelial Cell Count)</h4>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['specular-od']?.startEditing()}
+          >
             <div className="mb-2">
-              <span className="text-[#8B8B8B] text-xs">OD (Right Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OD (Right Eye)</span>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
               <EditableText
+                ref={(el) => fieldRefs.current['specular-od'] = el}
                 value={specularMicroscopy.od}
                 onSave={(val) => updateField(['specularMicroscopy', 'od'], val)}
-                className="text-white text-xs"
+                className="text-white text-xl"
                 placeholder="e.g., ECD: 2500 cells/mm², Normal morphology"
                 isEditable={editableProp}
               />
             </div>
           </div>
 
-          <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3">
+          <div 
+            className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-3 cursor-pointer hover:border-[#D4A574] transition-colors"
+            onClick={() => fieldRefs.current['specular-os']?.startEditing()}
+          >
             <div className="mb-2">
-              <span className="text-[#8B8B8B] text-xs">OS (Left Eye)</span>
+              <span className="text-[#8B8B8B] text-xl">OS (Left Eye)</span>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
               <EditableText
+                ref={(el) => fieldRefs.current['specular-os'] = el}
                 value={specularMicroscopy.os}
                 onSave={(val) => updateField(['specularMicroscopy', 'os'], val)}
-                className="text-white text-xs"
+                className="text-white text-xl"
                 placeholder="e.g., ECD: 2480 cells/mm², Normal morphology"
                 isEditable={editableProp}
               />
@@ -451,15 +517,15 @@ export function SpecialExaminationCard({
           </div>
         </div>
 
-        <p className="text-[#8B8B8B] text-xs mt-2">
+        <p className="text-[#8B8B8B] text-xl mt-2">
           Tip: you can type extra descriptors like <span className="text-white">ECD: 2600</span> or <span className="text-white">Polymegathism</span>.
         </p>
       </div>
 
       {/* Other Special Examinations - table */}
       <div>
-        <div className="flex items-center justify-between mb-2">
-          <h4 className="text-[#D4A574]">Other Special Examinations</h4>
+        <div className="flex items-center justify-between mb-3">
+          <h4 className="text-[#D4A574] text-xl">Other Special Examinations</h4>
           <div className="flex items-center gap-2">
             {isEditable && (
               <button
@@ -467,64 +533,73 @@ export function SpecialExaminationCard({
                   e.stopPropagation();
                   handleAddOtherExam();
                 }}
-                className="flex items-center gap-2 text-xs px-2 py-1 rounded bg-[#D4A574] text-black"
+                className="flex items-center gap-2 text-xl px-3 py-1 rounded bg-[#D4A574] text-black hover:bg-[#b38b60] transition-colors"
+                title="Add new special examination"
               >
-                <Plus className="w-3 h-3" /> Add Exam
+                <Plus className="w-5 h-5" /> Add Exam
               </button>
             )}
           </div>
         </div>
 
         <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg overflow-hidden">
-          <table className="w-full text-xs">
+          <table className="w-full text-xl">
             <thead>
-              <tr className="bg-[#D4A574] bg-opacity-20">
-                <th className="text-left p-2 text-[#8B8B8B] border-r border-[#2a2a2a]">Examination</th>
-                <th className="text-left p-2 text-[#8B8B8B] border-r border-[#2a2a2a]">Findings</th>
-                <th className="text-center p-2 text-[#8B8B8B]">Status</th>
-                <th className="text-center p-2 text-[#8B8B8B]">Actions</th>
+              <tr className="bg-[#D4A574] bg-opacity-20 border-b border-[#D4A574] border-opacity-30">
+                <th className="text-left p-3 text-[#D4A574] border-r border-[#2a2a2a] font-medium w-1/3">Examination</th>
+                <th className="text-left p-3 text-[#D4A574] border-r border-[#2a2a2a] font-medium w-1/3">Findings</th>
+                <th className="text-center p-3 text-[#D4A574] font-medium w-[15%]">Status</th>
+                <th className="text-center p-3 text-[#D4A574] font-medium w-[15%]">Actions</th>
               </tr>
             </thead>
             <tbody>
               {Array.isArray(otherExams) && otherExams.length > 0 ? (
                 otherExams.map((exam: any, index: number) => (
-                  <tr key={exam?.id ?? index} className={index % 2 === 0 ? 'bg-[#121212]' : 'bg-[#1a1a1a]'}>
-                    <td className="p-2 text-white border-r border-[#2a2a2a]" onClick={(e) => e.stopPropagation()}>
+                  <tr key={exam?.id ?? index} className="border-b border-[#2a2a2a] last:border-0 hover:bg-[#2a2a2a] transition-colors">
+                    <td 
+                      className="p-3 text-white border-r border-[#2a2a2a] cursor-pointer hover:bg-[#333] transition-colors" 
+                      onClick={() => fieldRefs.current[`other-exam-${index}-name`]?.startEditing()}
+                    >
                       <EditableText
+                        ref={(el) => fieldRefs.current[`other-exam-${index}-name`] = el}
                         value={exam?.name || ''}
                         onSave={(val) => handleUpdateOtherExam(index, { name: val })}
                         isEditable={editableProp}
-                        className="text-white"
+                        className="text-white text-xl"
                         placeholder="Exam name"
                       />
                     </td>
 
-                    <td className="p-2 border-r border-[#2a2a2a]" onClick={(e) => e.stopPropagation()}>
+                    <td 
+                      className="p-3 border-r border-[#2a2a2a] cursor-pointer hover:bg-[#333] transition-colors" 
+                      onClick={() => fieldRefs.current[`other-exam-${index}-findings`]?.startEditing()}
+                    >
                       <EditableText
+                        ref={(el) => fieldRefs.current[`other-exam-${index}-findings`] = el}
                         value={exam?.findings || ''}
                         onSave={(val) => handleUpdateOtherExam(index, { findings: val })}
                         isEditable={editableProp}
-                        className="text-white"
+                        className="text-white text-xl"
                         placeholder="Findings"
                       />
                     </td>
 
-                    <td className="p-2 text-center">
+                    <td className="p-3 text-center">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!isEditable) return;
                           handleTogglePerformed(index);
                         }}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${exam?.performed ? 'bg-[#4CAF50] bg-opacity-20 text-[#4CAF50]' : 'bg-[#D4A574] bg-opacity-10 text-[#8B8B8B]'}`}
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded text-lg transition-colors ${exam?.performed ? 'bg-[#4CAF50] bg-opacity-20 text-[#4CAF50] hover:bg-opacity-30' : 'bg-[#D4A574] bg-opacity-10 text-[#8B8B8B] hover:bg-opacity-20'}`}
                         title={exam?.performed ? 'Mark as pending' : 'Mark as done'}
                       >
-                        {exam?.performed ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
-                        <span className="text-xs">{exam?.performed ? 'Done' : 'Pending'}</span>
+                        {exam?.performed ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
+                        <span>{exam?.performed ? 'Done' : 'Pending'}</span>
                       </button>
                     </td>
 
-                    <td className="p-2 text-center">
+                    <td className="p-3 text-center">
                       <div className="flex items-center justify-center gap-2">
                         {isEditable && (
                           <>
@@ -534,31 +609,30 @@ export function SpecialExaminationCard({
                                 handleDeleteOtherExam(index);
                               }}
                               title="Delete"
-                              className="p-1 rounded hover:bg-red-600 hover:bg-opacity-10"
+                              className="p-2 rounded hover:bg-red-600 hover:bg-opacity-20 text-[#FF6B6B] transition-colors"
                             >
-                              <Trash2 className="w-4 h-4 text-[#FF6B6B]" />
+                              <Trash2 className="w-5 h-5" />
                             </button>
                           </>
                         )}
-                        {/* non-edit actions could go here (view, export, etc) */}
                       </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} className="p-4 text-center text-[#8B8B8B]">
+                  <td colSpan={4} className="p-8 text-center text-[#8B8B8B] text-xl">
                     No extra examinations recorded.
                     {isEditable && (
-                      <div className="mt-2">
+                      <div className="mt-3">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             handleAddOtherExam();
                           }}
-                          className="inline-flex items-center gap-2 px-3 py-1 rounded bg-[#D4A574] text-black text-xs"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded bg-[#D4A574] text-black text-xl hover:bg-[#b38b60] transition-colors"
                         >
-                          <Plus className="w-3 h-3" /> Add first exam
+                          <Plus className="w-5 h-5" /> Add first exam
                         </button>
                       </div>
                     )}

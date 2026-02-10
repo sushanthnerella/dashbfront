@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { DollarSign, CreditCard, FileText, CheckCircle, Clock, AlertCircle, Plus, X, Eye } from 'lucide-react';
+import API_ENDPOINTS from '../config/api';
 import { EditableText } from './EditableText';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
@@ -97,11 +98,11 @@ export function BillingView({ registrationId }: BillingViewProps) {
     setLoading(true);
     try {
       const [summaryRes, insuranceRes, invoicesRes, paymentsRes, claimsRes] = await Promise.all([
-        fetch(`http://localhost:8008/api/billing/patient/${regId}/summary`),
-        fetch(`http://localhost:8008/api/billing/patient/${regId}/insurance`),
-        fetch(`http://localhost:8008/api/billing/patient/${regId}/invoices`),
-        fetch(`http://localhost:8008/api/billing/patient/${regId}/payments`),
-        fetch(`http://localhost:8008/api/billing/patient/${regId}/claims`)
+        fetch(API_ENDPOINTS.BILLING_SUMMARY(regId)),
+        fetch(API_ENDPOINTS.BILLING_INSURANCE(regId)),
+        fetch(API_ENDPOINTS.BILLING_INVOICES(regId)),
+        fetch(API_ENDPOINTS.BILLING_PAYMENTS(regId)),
+        fetch(API_ENDPOINTS.BILLING_CLAIMS(regId))
       ]);
 
       const summary = await summaryRes.json();
@@ -130,7 +131,7 @@ export function BillingView({ registrationId }: BillingViewProps) {
       const coverage = (amount * parseInt(newInvoice.insuranceCoverage)) / 100;
       const responsibility = amount - coverage;
 
-      const response = await fetch(`http://localhost:8008/api/billing/patient/${registrationId}/invoices`, {
+      const response = await fetch(API_ENDPOINTS.BILLING_INVOICES(registrationId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -160,7 +161,7 @@ export function BillingView({ registrationId }: BillingViewProps) {
     setInsuranceInfo(updated as InsuranceInfo);
 
     try {
-      await fetch(`http://localhost:8008/api/billing/patient/${registrationId}/insurance`, {
+      await fetch(API_ENDPOINTS.BILLING_INSURANCE(registrationId), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
@@ -671,7 +672,7 @@ export function BillingView({ registrationId }: BillingViewProps) {
               <Label className="text-[#8B8B8B] text-xs block mb-1">Status</Label>
               <Select
                 value={newInvoice.status}
-                onValueChange={(value) => setNewInvoice(prev => ({ ...prev, status: value as 'paid' | 'pending' | 'overdue' }))}
+                onValueChange={(value: string) => setNewInvoice(prev => ({ ...prev, status: value as 'paid' | 'pending' | 'overdue' }))}
                 className="text-white text-xs bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-2"
               >
                 <SelectTrigger className="text-white text-xs bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-2">

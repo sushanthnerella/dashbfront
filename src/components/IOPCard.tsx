@@ -1,7 +1,8 @@
+import { useRef } from 'react';
 import { Eye } from 'lucide-react';
 import { CardHeader } from './CardHeader';
 import { ExpandableCard } from './ExpandableCard';
-import { EditableText } from './EditableText';
+import { EditableText, EditableTextHandle } from './EditableText';
 import {
   LineChart,
   Line,
@@ -21,6 +22,8 @@ interface IOPCardProps {
 }
 
 export function IOPCard({ data, updateData, isEditable = false }: IOPCardProps) {
+  const fieldRefs = useRef<{ [key: string]: EditableTextHandle | null }>({});
+
   const iopReadings =
     data?.iopReadings || [
       { type: 'NCT', time: '10:15 AM', od: '13', os: '14', remarks: '' },
@@ -99,63 +102,79 @@ export function IOPCard({ data, updateData, isEditable = false }: IOPCardProps) 
     <div className="space-y-6">
       {/* IOP Table */}
       <div>
-        <h4 className="text-[#D4A574] mb-3">Intraocular Pressure Readings</h4>
+        <h4 className="text-[#D4A574] mb-3 text-xl">Intraocular Pressure Readings</h4>
         <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg overflow-hidden">
-          <table className="w-full text-xs table-auto border-collapse">
+          <table className="w-full text-xl table-auto border-collapse">
             <thead>
-              <tr className="bg-[#D4A574] bg-opacity-20 h-[32px]">
-                <th className="p-2 text-left text-[#8B8B8B] border-r border-[#2a2a2a]">Type</th>
-                <th className="p-2 text-center text-[#8B8B8B] border-r border-[#2a2a2a]">Time</th>
-                <th className="p-2 text-center text-[#8B8B8B] border-r border-[#2a2a2a]">OD (Right Eye)</th>
-                <th className="p-2 text-center text-[#8B8B8B] border-r border-[#2a2a2a]">OS (Left Eye)</th>
-                <th className="p-2 text-center text-[#8B8B8B]">Remarks</th>
+              <tr className="bg-[#D4A574] bg-opacity-20">
+                <th className="p-3 text-left text-[#8B8B8B] border-r border-[#2a2a2a]">Type</th>
+                <th className="p-3 text-center text-[#8B8B8B] border-r border-[#2a2a2a]">Time</th>
+                <th className="p-3 text-center text-[#8B8B8B] border-r border-[#2a2a2a]">OD (Right Eye)</th>
+                <th className="p-3 text-center text-[#8B8B8B] border-r border-[#2a2a2a]">OS (Left Eye)</th>
+                <th className="p-3 text-center text-[#8B8B8B]">Remarks</th>
               </tr>
             </thead>
             <tbody>
               {iopReadings.map((reading, index) => (
                 <tr
                   key={index}
-                  className={`${index % 2 === 0 ? 'bg-[#121212]' : 'bg-[#1a1a1a]'} hover:bg-[#2a2a2a] transition-colors h-[32px]`}
+                  className={`${index % 2 === 0 ? 'bg-[#121212]' : 'bg-[#1a1a1a]'} hover:bg-[#2a2a2a] transition-colors`}
                 >
-                  <td className="p-2 text-[#D4A574] font-semibold border-r border-[#2a2a2a] text-left align-middle h-[32px]">{(reading as any).type}</td>
+                  <td className="p-3 text-[#D4A574] font-semibold border-r border-[#2a2a2a] text-left align-middle text-xl">{(reading as any).type}</td>
 
-                  <td className="p-2 text-center border-r border-[#2a2a2a] align-middle h-[32px]">
+                  <td 
+                    className="p-3 text-center border-r border-[#2a2a2a] align-middle cursor-pointer hover:bg-[#2a2a2a] transition-colors"
+                    onClick={() => fieldRefs.current[`iop-${index}-time`]?.startEditing()}
+                  >
                     <EditableText
+                      ref={(el) => fieldRefs.current[`iop-${index}-time`] = el}
                       value={reading.time ?? ''}
                       onSave={(val) => updateReading(index, 'time', (val ?? '').toString())}
-                      className="text-white"
+                      className="text-white text-xl"
                       placeholder="--:--"
                       isEditable={isEditable}
                     />
                   </td>
 
-                  <td className="p-2 text-center border-r border-[#2a2a2a] align-middle h-[32px]">
+                  <td 
+                    className="p-3 text-center border-r border-[#2a2a2a] align-middle cursor-pointer hover:bg-[#2a2a2a] transition-colors"
+                    onClick={() => fieldRefs.current[`iop-${index}-od`]?.startEditing()}
+                  >
                     <EditableText
+                      ref={(el) => fieldRefs.current[`iop-${index}-od`] = el}
                       value={reading.od ?? ''}
                       onSave={(val) => updateReading(index, 'od', (val ?? '').toString())}
-                      className="text-white"
+                      className="text-white text-xl"
                       placeholder="--"
                       isEditable={isEditable}
                       evalField="iop"
                     />
                   </td>
 
-                  <td className="p-2 text-center border-r border-[#2a2a2a] align-middle h-[32px]">
+                  <td 
+                    className="p-3 text-center border-r border-[#2a2a2a] align-middle cursor-pointer hover:bg-[#2a2a2a] transition-colors"
+                    onClick={() => fieldRefs.current[`iop-${index}-os`]?.startEditing()}
+                  >
                     <EditableText
+                      ref={(el) => fieldRefs.current[`iop-${index}-os`] = el}
                       value={reading.os ?? ''}
                       onSave={(val) => updateReading(index, 'os', (val ?? '').toString())}
-                      className="text-white"
+                      className="text-white text-xl"
                       placeholder="--"
                       isEditable={isEditable}
                       evalField="iop"
                     />
                   </td>
 
-                  <td className="p-2 text-center align-middle h-[32px]">
+                  <td 
+                    className="p-3 text-center align-middle cursor-pointer hover:bg-[#2a2a2a] transition-colors"
+                    onClick={() => fieldRefs.current[`iop-${index}-remarks`]?.startEditing()}
+                  >
                     <EditableText
+                      ref={(el) => fieldRefs.current[`iop-${index}-remarks`] = el}
                       value={reading.remarks ?? ''}
                       onSave={(val) => updateReading(index, 'remarks', (val ?? '').toString())}
-                      className="text-white"
+                      className="text-white text-xl"
                       placeholder="--"
                       isEditable={isEditable}
                     />
@@ -169,7 +188,7 @@ export function IOPCard({ data, updateData, isEditable = false }: IOPCardProps) 
 
       {/* Chart */}
       <div>
-        <h4 className="text-[#D4A574] mb-3">IOP Trend: Previous vs Current</h4>
+        <h4 className="text-[#D4A574] mb-3 text-xl">IOP Trend: Previous vs Current</h4>
         <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-4">
           <ResponsiveContainer width="100%" height={250}>
             <LineChart data={chartData}>

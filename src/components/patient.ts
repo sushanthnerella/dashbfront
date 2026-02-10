@@ -1,3 +1,15 @@
+// Insurance types matching IndividualBillingView
+export type InsuranceType = 'CGHS' | 'SGHS' | 'PRIVATE' | null;
+
+export interface PatientInsurance {
+  hasInsurance: boolean;
+  insuranceType: InsuranceType;
+  companyName: string;
+  tpaName: string;
+  policyNumber?: string;
+  validTill?: string;
+}
+
 export interface PatientDetail {
   name: string;
   registrationId: string;
@@ -11,12 +23,19 @@ export interface PatientDetail {
   bloodType: string;
   allergies: string;
   emergencyContact: string;
+  // Insurance details
+  insurance?: PatientInsurance;
 }
 
 export interface Complaint {
   id: string;
   complaint: string;
   duration: string;
+  durationUnit?: 'hours' | 'days' | 'weeks' | 'months' | 'years';
+  eye?: 'left' | 'right' | 'both';
+  // Per-complaint factors (Task 1: complaint-scoped, not global)
+  aggravatingFactors?: string[];
+  relievingFactors?: string[];
 }
 
 export interface PresentingComplaints {
@@ -113,6 +132,10 @@ export interface OptometryData {
     add: string;
     mDist: string;
   };
+  currentGlasses: {
+    rightEye: { sph: string; cyl: string; axis: string; va: string; add: string };
+    leftEye: { sph: string; cyl: string; axis: string; va: string; add: string };
+  };
   oldGlass: {
     rightEye: { sph: string; cyl: string; axis: string; va: string; add: string };
     leftEye: { sph: string; cyl: string; axis: string; va: string; add: string };
@@ -151,6 +174,23 @@ export interface OphthalmicInvestigationsData {
   oct?: { od: OCTFindingsEye; os: OCTFindingsEye; date?: string; performedBy?: string };
   ffa?: Record<string, any>;
   hvf?: Record<string, any>;
+  biometry?: {
+    od?: { [key: string]: string };
+    os?: { [key: string]: string };
+  };
+  pachymetry?: {
+    od?: string;
+    os?: string;
+    image?: string; // Base64 encoded file
+    fileName?: string;
+  };
+  colourVision?: {
+    od?: string;
+    os?: string;
+    image?: string; // Base64 encoded file
+    fileName?: string;
+  };
+  additionalImages?: string;
   otherInvestigations?: Array<Record<string, any>>;
 }
 
@@ -241,13 +281,14 @@ export interface PatientData {
   // investigationsSurgeries: InvestigationsSurgeriesData;
 }
 
-export type UserRole = 'receptionist' | 'opd' | 'doctor' | 'patient';
+export type UserRole = 'receptionist' | 'opd' | 'doctor' | 'patient' | 'admin';
 
 export const ROLES = {
   RECEPTIONIST: 'receptionist' as UserRole,
   OPD: 'opd' as UserRole,
   DOCTOR: 'doctor' as UserRole,
   PATIENT: 'patient' as UserRole,
+  ADMIN: 'admin' as UserRole,
 };
 
 export const CARD_ACCESS: Record<UserRole, string[]> = {
@@ -261,5 +302,10 @@ export const CARD_ACCESS: Record<UserRole, string[]> = {
     'OptometryCard', 'IOPCard', 'OphthalmicInvestigationsCard', 'SystemicInvestigationsCard',
     'OphthalmologistExaminationCard', 'SpecialExaminationCard', 'MedicationPrescribedCard', 'InvestigationsSurgeriesCard'
   ],
-  patient: ['PatientDetailsCard', 'MedicationsCard']
+  patient: ['PatientDetailsCard', 'MedicationsCard'],
+  admin: [
+    'PatientDetailsCard', 'VitalSignsCard', 'AppointmentsCard', 'MedicationsCard',
+    'OptometryCard', 'IOPCard', 'OphthalmicInvestigationsCard', 'SystemicInvestigationsCard',
+    'OphthalmologistExaminationCard', 'SpecialExaminationCard', 'MedicationPrescribedCard', 'InvestigationsSurgeriesCard'
+  ]
 };

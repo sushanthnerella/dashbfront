@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Upload, FileText, Video, Image as ImageIcon, Download, Trash2, Eye, Search, Filter, User } from 'lucide-react';
+import API_ENDPOINTS from '../config/api';
 
 interface Document {
   id: string;
@@ -39,7 +40,7 @@ function Uploader({ patientRegistrationId, onUploaded }: { patientRegistrationId
 
     try {
       setUploading(true);
-      const resp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(patientRegistrationId)}/documents`, {
+      const resp = await fetch(API_ENDPOINTS.PATIENT_DOCUMENTS(patientRegistrationId), {
         method: 'POST',
         body: form,
       });
@@ -136,7 +137,7 @@ function Uploader({ patientRegistrationId, onUploaded }: { patientRegistrationId
 
       try {
         setUploading(true);
-        const resp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(patientRegistrationId)}/documents`, {
+        const resp = await fetch(API_ENDPOINTS.PATIENT_DOCUMENTS(patientRegistrationId), {
           method: 'POST',
           body: form,
         });
@@ -257,7 +258,7 @@ export function DocumentsView({ patientRegistrationId }: { patientRegistrationId
       setLoadingDocs(true);
       try {
         // Fetch patient info
-        const patientResp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(patientRegistrationId)}`);
+        const patientResp = await fetch(API_ENDPOINTS.PATIENT(patientRegistrationId));
         if (patientResp.ok) {
           const patientData = await patientResp.json();
           setPatientName(patientData.name || '');
@@ -313,7 +314,7 @@ export function DocumentsView({ patientRegistrationId }: { patientRegistrationId
 
   const getDownloadUrl = (doc: Document, inline = false) => {
     if (!patientRegistrationId) return '#';
-    return `http://localhost:8008/patients/${encodeURIComponent(patientRegistrationId)}/documents/${encodeURIComponent(doc.id)}/download${inline ? '?inline=1' : ''}`;
+    return API_ENDPOINTS.PATIENT_DOCUMENT_DOWNLOAD(patientRegistrationId, doc.id, inline);
   };
 
   const handlePreview = (doc: Document) => {
@@ -440,7 +441,7 @@ export function DocumentsView({ patientRegistrationId }: { patientRegistrationId
             // when upload completes, re-fetch documents to show new files
             (async () => {
               try {
-                const resp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(patientRegistrationId)}/documents`);
+                const resp = await fetch(API_ENDPOINTS.PATIENT_DOCUMENTS(patientRegistrationId));
                 if (resp.ok) {
                   const json = await resp.json();
                   const docs = (json.documents || []).map((d: any) => ({

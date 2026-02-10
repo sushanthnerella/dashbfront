@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle2, Eye, AlertCircle, Save, RotateCcw } from 'lucide-react';
+import API_ENDPOINTS from '../config/api';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { QueuedPatient } from './queueTypes';
@@ -8,9 +9,10 @@ import { PatientData } from './patient';
 interface OpdQueueViewProps {
   userRole?: string;
   onPatientSelected?: (patient: QueuedPatient, patientData: PatientData) => void;
+  hideDetailView?: boolean;
 }
 
-export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps) {
+export function OpdQueueView({ userRole, onPatientSelected, hideDetailView }: OpdQueueViewProps) {
   const [queue, setQueue] = useState<QueuedPatient[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<QueuedPatient | null>(null);
   const [findings, setFindings] = useState('');
@@ -28,13 +30,18 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
     (async () => {
       try {
         // Fetch from dedicated OPD queue collection - only show waiting patients
-        const resp = await fetch('http://localhost:8008/queue/opd?status=waiting');
+        const resp = await fetch(`${API_ENDPOINTS.QUEUE_OPD}?status=waiting`);
         if (!resp.ok) throw new Error('Failed to load OPD queue');
         const json = await resp.json();
-        // Filter to only show waiting patients (not done)
-        const waitingItems = (json.items || []).filter((item: any) => 
-          item.status === 'waiting' || !item.status
-        );
+        const today = new Date().toISOString().split('T')[0];
+        
+        // Filter to only show waiting patients (not done) and today's patients
+        const waitingItems = (json.items || []).filter((item: any) => {
+          const isWaiting = item.status === 'waiting' || !item.status;
+          const rawDate = item.appointmentDate || (item.receptionData && item.receptionData.appointmentDate);
+          const itemDate = rawDate ? rawDate.split('T')[0] : '';
+          return isWaiting && itemDate === today;
+        });
         setQueue(waitingItems);
         setLoading(false);
       } catch (e) {
@@ -99,10 +106,65 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
         previousMeds: ''
       },
       // OPD data starts fresh (OPD will fill these)
-      optometry: {},
+      optometry: {
+        vision: undefined,
+        autoRefraction: {
+          ur: undefined,
+          dr: undefined
+        },
+        finalGlasses: {
+          rightEye: undefined,
+          leftEye: undefined,
+          add: '',
+          mDist: ''
+        },
+        currentGlasses: {
+          rightEye: {
+            sph: '',
+            cyl: '',
+            axis: '',
+            va: '',
+            add: ''
+          },
+          leftEye: {
+            sph: '',
+            cyl: '',
+            axis: '',
+            va: '',
+            add: ''
+          }
+        },
+        oldGlass: {
+          rightEye: {
+            sph: '',
+            cyl: '',
+            axis: '',
+            va: '',
+            add: ''
+          },
+          leftEye: {
+            sph: '',
+            cyl: '',
+            axis: '',
+            va: '',
+            add: ''
+          }
+        },
+        additional: {
+          gpAdvisedFor: '',
+          gpAdvisedBy: '',
+          useOfGlass: '',
+          product: ''
+        }
+      },
       iop: {},
       ophthalmicInvestigations: {},
-      systemicInvestigations: {}
+      systemicInvestigations: {
+        bloodTests: [],
+        lipidProfile: [],
+        renalFunction: [],
+        liverFunction: []
+      }
     };
     
     // Call parent callback to update dashboard
@@ -140,7 +202,7 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
       // Update OPD queue item on backend (this will update appointment and patient)
       try {
         console.log('Updating OPD queue item:', queueId);
-        const resp = await fetch(`http://localhost:8008/queue/opd/${encodeURIComponent(queueId)}`, {
+        const resp = await fetch(API_ENDPOINTS.QUEUE_OPD_ITEM(queueId), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -184,7 +246,7 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
     try {
       const queueId = (selectedPatient as any).id || selectedPatient._id;
       
-      const resp = await fetch('http://localhost:8008/queue/recall/to-reception', {
+      const resp = await fetch(API_ENDPOINTS.QUEUE_RECALL_TO_RECEPTION, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -211,10 +273,68 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-[#0a0a0a]">
+      <div className={`flex items-center justify-center ${hideDetailView ? 'h-full' : 'h-screen'} bg-[#0a0a0a]`}>
         <div className="text-center">
-          <Eye className="w-12 h-12 text-[#D4A574] animate-spin mx-auto mb-4" />
-          <p className="text-[#8B8B8B]">Loading OPD queue...</p>
+          <Eye className="w-10 h-10 text-[#D4A574] animate-spin mx-auto mb-4 opacity-20" />
+        </div>
+      </div>
+    );
+  }
+
+  if (hideDetailView) {
+    return (
+      <div className="flex flex-col h-full overflow-hidden bg-[#0a0a0a]">
+        <div className="p-6 border-b border-[#1a1a1a]">
+           <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xs font-bold text-[#8B8B8B] uppercase tracking-widest">OPD Queue</h3>
+              <div className="flex items-center gap-1.5 px-2 py-0.5 bg-[#1a1a1a] rounded-full border border-[#222]">
+                 <div className="w-1 h-1 bg-green-500 rounded-full"></div>
+                 <span className="text-[8px] font-bold text-[#444] uppercase tracking-widest">Live</span>
+              </div>
+           </div>
+           
+           <div className="flex items-baseline gap-2">
+              <span className="text-[10px] text-[#444] uppercase font-bold tracking-widest">Active Queue</span>
+           </div>
+        </div>
+
+        <div className="p-4 space-y-2 overflow-y-auto scrollbar-hide flex-1 pt-4">
+          {queue.length === 0 ? (
+            <div className="h-40 flex flex-col items-center justify-center opacity-20">
+               <p className="text-[10px] font-bold uppercase tracking-widest text-[#444]">No Patients Pending</p>
+            </div>
+          ) : (
+            queue.map((patient, idx) => {
+              const isSelected = selectedPatient?._id === patient._id || (selectedPatient as any).id === (patient as any).id;
+              
+              return (
+                <button
+                  key={patient._id || (patient as any).id || idx}
+                  onClick={() => handleSelectPatient(patient)}
+                  className={`w-full text-left p-4 rounded-2xl border transition-all duration-300 group ${
+                    isSelected 
+                      ? 'bg-[#121212] border-[#D4A574]/40 shadow-lg shadow-[#D4A574]/5' 
+                      : 'bg-[#0f0f0f] border-[#1a1a1a] hover:border-[#222]'
+                  }`}
+                >
+                  <div className="flex justify-between items-start mb-1">
+                    <span className={`text-[9px] font-bold uppercase tracking-widest ${isSelected ? 'text-[#D4A574]' : 'text-[#444]'}`}>
+                      Patient
+                    </span>
+                    <span className="text-[9px] font-mono text-[#333]">
+                      {new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    </span>
+                  </div>
+                  <h4 className={`text-sm font-bold truncate transition-colors ${isSelected ? 'text-white' : 'text-[#8B8B8B] group-hover:text-white'}`}>
+                    {patient.patientName}
+                  </h4>
+                  <p className={`text-[9px] font-mono mt-0.5 ${isSelected ? 'text-[#D4A574]/50' : 'text-[#444]'}`}>
+                    {patient.patientRegistrationId || 'OPD-PENDING'}
+                  </p>
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
     );
@@ -248,10 +368,12 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
               {queue.map((patient, idx) => {
                 // Extract fields from queue item structure
                 const rd = (patient as any).receptionData || {};
-                const regId = (patient as any).registrationId || patient.patientRegistrationId || rd.patientRegistrationId || '';
+                const rdPatientDetails = rd.patientDetails || {};
+                const regId = (patient as any).registrationId || patient.patientRegistrationId || rd.patientRegistrationId || rdPatientDetails.registrationId || '';
+                const displayName = patient.patientName || rdPatientDetails.name || (patient as any).patientName || 'Unknown Patient';
                 const doctorName = rd.doctorName || (patient as any).doctorName || '';
                 const notes = rd.notes || (patient as any).receptionNotes || '';
-                
+
                 return (
                 <button
                   key={(patient as any).id || patient._id || idx}
@@ -263,13 +385,13 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-white font-semibold">{patient.patientName}</span>
+                    <span className="text-white font-semibold">{displayName}</span>
                     <span className="text-xs bg-[#D4A574] text-[#0a0a0a] px-2 py-1 rounded font-semibold">
                       #{idx + 1}
                     </span>
                   </div>
                   <div className="text-xs text-[#8B8B8B] space-y-1">
-                    <p>ID: <span className="text-[#D4A574] font-mono">{regId}</span></p>
+                    <p>ID: <span className="text-[#D4A574] font-mono">{regId || 'ID PENDING'}</span></p>
                     {doctorName && <p>Doctor: {doctorName}</p>}
                     {notes && (
                       <p className="text-[#D4A574] italic">Reception: {notes}</p>
@@ -290,16 +412,28 @@ export function OpdQueueView({ userRole, onPatientSelected }: OpdQueueViewProps)
                 <h2 className="text-lg font-medium text-white mb-6">OPD Examination</h2>
 
                 <div className="space-y-6">
-                  <div>
-                    <p className="text-xs text-[#8B8B8B] uppercase mb-2">Patient</p>
-                    <p className="text-white font-semibold">{selectedPatient.patientName}</p>
-                    <p className="text-xs text-[#D4A574] font-mono mt-1">{selectedPatient.patientRegistrationId}</p>
-                  </div>
+                  {(() => {
+                    const sp = selectedPatient as any;
+                    const rd = sp.receptionData || {};
+                    const rdPatientDetails = rd.patientDetails || {};
+                    const displayName = sp.patientName || rdPatientDetails.name || 'Unknown Patient';
+                    const displayReg = sp.patientRegistrationId || sp.registrationId || rd.patientRegistrationId || rdPatientDetails.registrationId || 'OPD-PENDING';
+                    const assignedDoctor = sp.doctorName || rd.doctorName || '';
+                    return (
+                      <>
+                        <div>
+                          <p className="text-xs text-[#8B8B8B] uppercase mb-2">Patient</p>
+                          <p className="text-white font-semibold">{displayName}</p>
+                          <p className="text-xs text-[#D4A574] font-mono mt-1">{displayReg}</p>
+                        </div>
 
-                  <div>
-                    <p className="text-xs text-[#8B8B8B] uppercase mb-2">Doctor Assigned</p>
-                    <p className="text-white text-sm">{selectedPatient.doctorName}</p>
-                  </div>
+                        <div>
+                          <p className="text-xs text-[#8B8B8B] uppercase mb-2">Doctor Assigned</p>
+                          <p className="text-white text-sm">{assignedDoctor}</p>
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   {selectedPatient.receptionNotes && (
                     <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg p-4">

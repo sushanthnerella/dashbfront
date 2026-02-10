@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Search, Calendar, User, Stethoscope, Eye, AlertCircle, Download, Edit3, Save, X, RotateCcw } from 'lucide-react';
+import API_ENDPOINTS from '../config/api';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -83,7 +84,7 @@ export function PatientHistoryView() {
       // Try to fetch from MongoDB via backend endpoint
       try {
         // First, get all patients from MongoDB
-        const response = await fetch('http://localhost:8008/patients/all');
+        const response = await fetch(API_ENDPOINTS.PATIENTS_ALL);
         
         if (response.ok) {
           const patientsData = await response.json();
@@ -96,7 +97,7 @@ export function PatientHistoryView() {
             const regId = patient.registrationId;
             
             try {
-              const visitsResponse = await fetch(`http://localhost:8008/patients/${encodeURIComponent(regId)}/visits`);
+              const visitsResponse = await fetch(API_ENDPOINTS.PATIENT_VISITS(regId));
               
               if (visitsResponse.ok) {
                 const visitsData = await visitsResponse.json();
@@ -261,7 +262,7 @@ export function PatientHistoryView() {
     setSaving(true);
     try {
       const response = await fetch(
-        `http://localhost:8008/patients/${encodeURIComponent(selectedPatient.registrationId)}/visits/${encodeURIComponent(editingVisit)}`,
+        `${API_ENDPOINTS.PATIENT_VISITS(selectedPatient.registrationId)}/${encodeURIComponent(editingVisit)}`,
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },

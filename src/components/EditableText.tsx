@@ -1,4 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import API_ENDPOINTS from '../config/api';
+
+export interface EditableTextHandle {
+  startEditing: () => void;
+}
 
 interface EditableTextProps {
   value: string;
@@ -13,7 +18,7 @@ interface EditableTextProps {
   disableEval?: boolean;
 }
 
-export const EditableText: React.FC<EditableTextProps> = ({
+export const EditableText = forwardRef<EditableTextHandle, EditableTextProps>(({
   value,
   onSave,
   className = '',
@@ -22,10 +27,18 @@ export const EditableText: React.FC<EditableTextProps> = ({
   type = 'text',
   evalField,
   disableEval = false,
-}) => {
+}, ref) => {
   const [isEditing, setIsEditing] = useState(false);
   const [tempValue, setTempValue] = useState(value || '');
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    startEditing: () => {
+      if (isEditable) {
+        setIsEditing(true);
+      }
+    }
+  }));
 
   useEffect(() => {
     setTempValue(value || '');
@@ -135,7 +148,7 @@ export const EditableText: React.FC<EditableTextProps> = ({
       if (!val || val.length === 0) {
         setSeverity(null); setSeverityMessage(''); return;
       }
-      const resp = await fetch('http://localhost:8008/evaluate-reading', {
+      const resp = await fetch(API_ENDPOINTS.EVALUATE_READING, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ field: fieldName, value: val })
@@ -255,4 +268,5 @@ export const EditableText: React.FC<EditableTextProps> = ({
       </div>
     </div>
   );
-};
+});
+EditableText.displayName = 'EditableText';

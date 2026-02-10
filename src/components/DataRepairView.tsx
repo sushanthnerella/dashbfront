@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { AlertCircle, CheckCircle, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
+import { API_ENDPOINTS } from '../config/api';
 
 interface DuplicateAppointment {
   name: string;
@@ -25,7 +26,7 @@ export function DataRepairView() {
       // Use an immediately-invoked async function to allow await
       (async () => {
         try {
-          const resp = await fetch('http://localhost:8008/appointments');
+          const resp = await fetch(API_ENDPOINTS.APPOINTMENTS);
           const data = resp.ok ? await resp.json() : { appointments: [] };
           const queuedAppointments = data.appointments || [];
 
@@ -62,7 +63,7 @@ export function DataRepairView() {
     setLoading(true);
     try {
       // Load current appointments from backend
-      const resp = await fetch('http://localhost:8008/appointments');
+      const resp = await fetch(API_ENDPOINTS.APPOINTMENTS);
       const data = resp.ok ? await resp.json() : { appointments: [] };
       const queuedAppointments = data.appointments || [];
 
@@ -72,7 +73,7 @@ export function DataRepairView() {
 
       for (const dup of duplicates) {
         try {
-          const response = await fetch(`http://127.0.0.1:8008/patients/search?q=${encodeURIComponent(dup.name)}`);
+          const response = await fetch(`${API_ENDPOINTS.PATIENTS_SEARCH}?q=${encodeURIComponent(dup.name)}`);
           if (!response.ok) continue;
 
           const pdata = await response.json();
@@ -98,7 +99,7 @@ export function DataRepairView() {
               const first = list[0];
               const idToUpdate = first._id || first.id || first.appointmentId;
               try {
-                await fetch(`http://localhost:8008/appointments/${encodeURIComponent(idToUpdate)}`, {
+                await fetch(API_ENDPOINTS.APPOINTMENT(idToUpdate), {
                   method: 'PUT', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ patientRegistrationId: correctId })
                 });
@@ -112,7 +113,7 @@ export function DataRepairView() {
               const dupApt = list[i];
               const idToCancel = dupApt._id || dupApt.id || dupApt.appointmentId;
               try {
-                await fetch(`http://localhost:8008/appointments/${encodeURIComponent(idToCancel)}`, {
+                await fetch(API_ENDPOINTS.APPOINTMENT(idToCancel), {
                   method: 'PUT', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ status: 'cancelled' })
                 });
@@ -150,7 +151,7 @@ export function DataRepairView() {
     try {
       (async () => {
         try {
-          const resp = await fetch('http://localhost:8008/appointments');
+          const resp = await fetch(API_ENDPOINTS.APPOINTMENTS);
           const data = resp.ok ? await resp.json() : { appointments: [] };
           const queuedAppointments = data.appointments || [];
 
@@ -162,7 +163,7 @@ export function DataRepairView() {
           for (const apt of toRemove) {
             const id = apt._id || apt.id || apt.appointmentId;
             try {
-              await fetch(`http://localhost:8008/appointments/${encodeURIComponent(id)}`, {
+              await fetch(API_ENDPOINTS.APPOINTMENT(id), {
                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status: 'cancelled' })
               });

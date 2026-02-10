@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { produce } from 'immer'
+import API_ENDPOINTS from './config/api';
 import { Sidebar } from './components/Sidebar';
 import { EditableText } from './components/EditableText';
 import { PatientDetailsCard } from './components/PatientDetailsCard';
@@ -17,19 +18,31 @@ import { MedicationPrescribedCard } from './components/MedicationPrescribedCard'
 import { InvestigationsSurgeriesCard } from './components/InvestigationsSurgeriesCard';
 import { AnalyticsView } from './components/AnalyticsView';
 import { BillingView } from './components/BillingView';
+import { BillingDashboardView } from './components/BillingDashboardView';
+import { IndividualBillingView } from './components/IndividualBillingView';
 import { UserLoginView } from './components/UserLoginView';
 import { DocumentsView } from './components/DocumentsView';
 import { NotificationsView } from './components/NotificationsView';
 import { SettingsView, AppSettings } from './components/SettingsView';
-import { PatientsListView } from './components/PatientsListView';
 import { AppointmentBookingView } from './components/AppointmentBookingView';
 import { AppointmentQueueView } from './components/AppointmentQueueView';
 import { ReceptionQueueView } from './components/ReceptionQueueView';
+import { ReceptionistPortal } from './components/ReceptionistPortal';
+import { OpdPortal } from './components/OpdPortal';
+import { OperationsCenter } from './components/OperationsCenter';
+import { PharmacyBillingView } from './components/PharmacyBillingView';
+import { MedicineManagementView } from './components/MedicineManagementView';
 import { OpdQueueView } from './components/OpdQueueView';
 import { DoctorQueueView } from './components/DoctorQueueView';
 import { PatientHistoryView } from './components/PatientHistoryView';
 import { DataRepairView } from './components/DataRepairView';
-import { Search, Bell, Settings, User, Save, UserPlus, CalendarPlus, Layers, Eye, Stethoscope, CheckCircle } from 'lucide-react';
+import { DeviceInfoDisplay } from './components/DeviceInfoDisplay';
+import { PaymentSetupView } from './components/PaymentSetupView';
+import { OrganizationLoginView } from './components/OrganizationLoginView';
+import { AdminDashboardView } from './components/AdminDashboardView';
+import { AdminDataManagementView } from './components/AdminDataManagementView';
+import { TelemedicineView } from './components/TelemedicineView';
+import { Search, Bell, Settings, User, Save, UserPlus, CalendarPlus, Layers, Eye, Stethoscope, CheckCircle, ClipboardList, UserCircle, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import { PatientData, UserRole, ROLES, CARD_ACCESS } from './components/patient'; // Corrected import path
 import { transformPatientDataForAPI } from './components/apiUtils'; // Corrected import path
@@ -58,6 +71,7 @@ const defaultPatientData: PatientData = {
     vision: { unaided: { rightEye: '', leftEye: '' }, withGlass: { rightEye: '', leftEye: '' }, withPinhole: { rightEye: '', leftEye: '' }, bestCorrected: { rightEye: '', leftEye: '' } },
     autoRefraction: { ur: { sph: '', cyl: '', axis: '' }, dr: { sph: '', cyl: '', axis: '' } },
     finalGlasses: { rightEye: { sph: '', cyl: '', axis: '', prism: '', va: '', nv: '' }, leftEye: { sph: '', cyl: '', axis: '', prism: '', va: '', nv: '' }, add: '', mDist: '' },
+    currentGlasses: { rightEye: { sph: '', cyl: '', axis: '', va: '', add: '' }, leftEye: { sph: '', cyl: '', axis: '', va: '', add: '' } },
     oldGlass: { rightEye: { sph: '', cyl: '', axis: '', va: '', add: '' }, leftEye: { sph: '', cyl: '', axis: '', va: '', add: '' } },
     additional: { gpAdvisedFor: '', gpAdvisedBy: '', useOfGlass: '', product: '' }
   },
@@ -112,6 +126,7 @@ const existingPatientData: PatientData = {
     vision: { unaided: { rightEye: '6/24p', leftEye: '6/24p' }, withGlass: { rightEye: '6/6', leftEye: '6/6' }, withPinhole: { rightEye: '6/6', leftEye: '6/6' }, bestCorrected: { rightEye: '6/6', leftEye: '6/6' } },
     autoRefraction: { ur: { sph: '*', cyl: '', axis: '' }, dr: { sph: '*', cyl: '', axis: '' } },
     finalGlasses: { rightEye: { sph: '+2.00', cyl: '', axis: '', prism: '', va: '6/6', nv: '' }, leftEye: { sph: '+2.50', cyl: '', axis: '', prism: '', va: '6/6', nv: '' }, add: '+1.75', mDist: '' },
+    currentGlasses: { rightEye: { sph: '+2.00', cyl: '', axis: '', va: '6/6', add: '+1.75' }, leftEye: { sph: '+2.50', cyl: '', axis: '', va: '6/6', add: '+1.75' } },
     oldGlass: { rightEye: { sph: '+2.00', cyl: '', axis: '', va: '6/6', add: '+1.75' }, leftEye: { sph: '+2.50', cyl: '', axis: '', va: '6/6', add: '+1.75' } },
     additional: { gpAdvisedFor: '', gpAdvisedBy: '', useOfGlass: '', product: '' }
   },
@@ -122,20 +137,173 @@ export default function App() {
   const [dashboardTitle, setDashboardTitle] = useState('Chakravue AI');
   const [dashboardSubtitle, setDashboardSubtitle] = useState('Real-time monitoring & analytics');
   // Default to the login view so users must sign in first
-  const [currentView, setCurrentView] = useState<'dashboard' | 'analytics' | 'billing' | 'login' | 'documents' | 'notifications' | 'settings' | 'patients' | 'appointments' | 'appointment-queue' | 'reception-queue' | 'opd-queue' | 'doctor-queue' | 'patient-history' | 'data-repair'>('login');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'analytics' | 'billing' | 'billing-dashboard' | 'individual-billing' | 'login' | 'documents' | 'notifications' | 'settings' | 'patients' | 'appointments' | 'appointment-queue' | 'reception-queue' | 'opd-queue' | 'doctor-queue' | 'patient-history' | 'data-repair' | 'pharmacy-billing' | 'medicine-management' | 'payment-setup' | 'organization-login' | 'admin-dashboard' | 'admin-data-management' | 'telemedicine'>('login');
 
   // --- Auth & State Management ---
   // Start unauthenticated. After login `isAuthenticated` becomes true and `userRole` is set.
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [currentUsername, setCurrentUsername] = useState<string | null>(null);
   const [isNewPatientMode, setIsNewPatientMode] = useState(false);
   // Do not preload a patient before authentication
   const [activePatientData, setActivePatientData] = useState<PatientData | null>(null);
+  const [newVisit, setNewVisit] = useState(false);  // Flag: true = fresh visit, false = editing existing
   // Track last saved patient registration ID so receptionist can upload documents for that patient
   const [lastSavedRegistrationId, setLastSavedRegistrationId] = useState<string | null>(null);
+  // Track if currently viewed patient is discharged (read-only mode)
+  const [isPatientDischarged, setIsPatientDischarged] = useState(false);
+    // Header show/hide on scroll
+  const [showHeader, setShowHeader] = useState(true);
+  const lastScrollY = useRef(0);
+  const [notificationCount, setNotificationCount] = useState(0);
+
+  // Visit Navigation State
+  const [visitIndex, setVisitIndex] = useState(0); // 0 = current
+  const [totalVisits, setTotalVisits] = useState(1);
+  const [patientHistory, setPatientHistory] = useState<any[]>([]);
+  const [currentVisitDraft, setCurrentVisitDraft] = useState<PatientData | null>(null);
+
+  // Helper to map history to patient data
+  const mapHistoryToPatientData = (visit: any, currentDetails: any): PatientData => {
+    const stages = visit.stages || {};
+    const rd = stages.reception?.data || {};
+    const od = stages.opd?.data || {};
+    const dd = stages.doctor?.data || {};
+    
+    // Construct data object merging history with defaults
+    return {
+      patientDetails: currentDetails || { name: '', registrationId: 'History', age: '', sex: '', phone: '', email: '', address: '' },
+      presentingComplaints: rd.presentingComplaints || { complaints: [], history: {}, timeline: [] },
+      medicalHistory: rd.medicalHistory || { medical: [], surgical: [], familyHistory: '', socialHistory: {} },
+      drugHistory: rd.drugHistory || { allergies: [], currentMeds: [], compliance: {}, previousMeds: '' },
+      vitalSigns: { // Defaults
+        temperature: { value: '', unit: 'C', time: '' },
+        pulse: { value: '', unit: 'bpm' },
+        respiratoryRate: { value: '', unit: 'breaths/min' },
+        bloodPressure: { systolic: '', diastolic: '', unit: 'mmHg' }
+      },
+      optometry: od.optometry || {},
+      iop: od.iop || {},
+      ophthalmicInvestigations: od.ophthalmicInvestigations || {},
+      systemicInvestigations: od.systemicInvestigations || {},
+      ophthalmologistExamination: dd.ophthalmologistExamination || {},
+      specialExamination: dd.specialExamination || {},
+      medicationPrescribed: dd.medicationPrescribed || {},
+      investigationsSurgeries: dd.investigationsSurgeries || {},
+      additional: {}
+    } as any; // Cast as any to avoid strict interface matching for minor missing fields
+  };
+
+  // --- NAVIGATION HANDLERS (Draft Saving Logic) ---
+  const handlePrevVisit = () => {
+    // If we are currently at the 'Current' visit (0), save the draft (snapshot) before moving back
+    if (visitIndex === 0 && activePatientData) {
+      // Deep clone to ensure we detach from state
+      const draft = JSON.parse(JSON.stringify(activePatientData));
+      setCurrentVisitDraft(draft);
+    }
+    setVisitIndex(prev => Math.min(prev + 1, totalVisits - 1));
+  };
+
+  const handleNextVisit = () => {
+    setVisitIndex(prev => Math.max(prev - 1, 0));
+  };
+
+  // Handle Time Travel (Viewing Past Visits)
+  useEffect(() => {
+    if (visitIndex === 0) {
+      // Restoring Current Visit
+      if (currentVisitDraft) {
+        setActivePatientData(currentVisitDraft);
+        // Do NOT clear draft immediately if you want to persist it across multiple back-and-forths, 
+        // but typically we clear it to ensure fresh state if we load a new patient? 
+        // No, keep it null so we don't accidentally restore old data later?
+        // Actually, if we clear it, we rely on the user editing 'activePatientData' again.
+        // It's safer to leave it or clear it. Let's clear it to signify "we have restored".
+        setCurrentVisitDraft(null); 
+      }
+    } else {
+      // Load historical data
+      const pastVisit = patientHistory[visitIndex - 1];
+      if (pastVisit && activePatientData) {
+        const historicalData = mapHistoryToPatientData(pastVisit, activePatientData.patientDetails);
+        setActivePatientData(historicalData);
+      }
+    }
+  }, [visitIndex]); // patientHistory dependency omitted to avoid loops, purely index based logic
 
 
-  // Function to update any part of the patient data using a path
+  // Monitor notifications globally for the sidebar badge
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const checkNotifications = async () => {
+      try {
+        let count = 0;
+        
+        // Check for arrived patients in reception queue
+        const queueRes = await fetch(API_ENDPOINTS.QUEUE_RECEPTION);
+        if (queueRes.ok) {
+          const queueData = await queueRes.json();
+          const today = new Date().toISOString().split('T')[0];
+          const waiting = (queueData.items || []).filter((p: any) => {
+            const itemDate = p.appointmentDate || (p.receptionData && p.receptionData.appointmentDate);
+            return (p.status === 'waiting' || p.status === 'arrived') && itemDate === today;
+          }).length;
+          count += waiting;
+        }
+
+        // Check for pending bills
+        const billingRes = await fetch(API_ENDPOINTS.BILLING_DASHBOARD.STATS);
+        if (billingRes.ok) {
+          const billingData = await billingRes.json();
+          if (billingData.status === 'success') {
+            const pending = (billingData.records || []).filter((r: any) => 
+               r.paymentStatus === 'unpaid' || r.paymentStatus === 'partially_paid'
+            ).length;
+            count += pending;
+          }
+        }
+        
+        setNotificationCount(count);
+      } catch (e) {
+        console.error('Notification check failed', e);
+      }
+    };
+
+    checkNotifications();
+    const interval = setInterval(checkNotifications, 60000); // Check every minute
+    return () => clearInterval(interval);
+  }, [isAuthenticated]);
+
+  // Sidebar resizing logic
+  const [sidebarWidth, setSidebarWidth] = useState(370);
+  const isResizing = useRef(false);
+
+  const startResizing = useCallback(() => {
+    isResizing.current = true;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isResizing.current) return;
+      // Limit width between 250px and 800px
+      const newWidth = Math.max(250, Math.min(e.clientX, 800));
+      setSidebarWidth(newWidth);
+    };
+
+    const onMouseUp = () => {
+      isResizing.current = false;
+      document.body.style.cursor = 'default';
+      document.body.style.userSelect = 'auto';
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+    };
+
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, []);
+
   const updateActivePatientData = (path: (string | number)[], value: any) => {
     try {
       if (process.env.NODE_ENV !== 'production') {
@@ -246,7 +414,7 @@ export default function App() {
     try {
       const apiData = transformPatientDataForAPI(activePatientData);
 
-      const response = await fetch('http://localhost:8008/patients/new', {
+      const response = await fetch(API_ENDPOINTS.PATIENTS_NEW, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -321,7 +489,7 @@ export default function App() {
         
         // Try to save using a simple PUT endpoint that upserts by registrationId
         try {
-          const response = await fetch(`http://localhost:8008/patients/${registrationId}`, {
+          const response = await fetch(API_ENDPOINTS.PATIENT(registrationId), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(patientRecord)
@@ -332,6 +500,50 @@ export default function App() {
           if (response.ok) {
               const result = await response.json().catch(() => ({}));
               console.log('✓ Patient record saved to MongoDB:', result);
+
+              // NEW: Archive this visit to history
+              try {
+                const visitPayload = {
+                   visitId: `${registrationId}-${new Date().getTime()}`,
+                   visitDate: new Date().toISOString(),
+                   stages: {
+                       reception: { 
+                          data: { 
+                              patientDetails: stageData?.patientDetails,
+                              presentingComplaints: stageData?.presentingComplaints || {},
+                              medicalHistory: stageData?.medicalHistory || {},
+                              drugHistory: stageData?.drugHistory || {}
+                          }
+                       },
+                       opd: {
+                          data: {
+                              optometry: stageData?.optometry || {},
+                              iop: stageData?.iop || {},
+                              ophthalmicInvestigations: stageData?.ophthalmicInvestigations || {},
+                              systemicInvestigations: stageData?.systemicInvestigations || {}
+                          }
+                       },
+                       doctor: {
+                          data: {
+                              ophthalmologistExamination: stageData?.ophthalmologistExamination || {},
+                              specialExamination: stageData?.specialExamination || {},
+                              medicationPrescribed: stageData?.medicationPrescribed || {},
+                              investigationsSurgeries: stageData?.investigationsSurgeries || {}
+                          }
+                       }
+                   }
+                };
+      
+                await fetch(API_ENDPOINTS.PATIENT_VISIT_SAVE(registrationId), { 
+                   method: 'POST', 
+                   headers: { 'Content-Type': 'application/json' },
+                   body: JSON.stringify(visitPayload) 
+                });
+                console.log('✓ Visit history archived');
+              } catch (histErr) {
+                console.error('Failed to archive visit history:', histErr);
+              }
+
             } else {
               const errText = await response.text();
               console.error('MongoDB save returned status', response.status, ':', errText);
@@ -365,7 +577,7 @@ export default function App() {
       const apiData = transformPatientDataForAPI(activePatientData);
       console.log('Saving patient to backend:', registrationId, apiData);
       
-      const patientResp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(registrationId)}`, {
+      const patientResp = await fetch(API_ENDPOINTS.PATIENT(registrationId), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...apiData, name: activePatientData.patientDetails.name, registrationId }),
@@ -381,7 +593,7 @@ export default function App() {
       // IMPORTANT: Find the WAITING item, not a completed one from a previous visit
       let receptionQueueId = null;
       try {
-        const queueResp = await fetch('http://localhost:8008/queue/reception');
+        const queueResp = await fetch(API_ENDPOINTS.QUEUE_RECEPTION);
         if (queueResp.ok) {
           const queueData = await queueResp.json();
           const items = queueData.items || [];
@@ -402,7 +614,7 @@ export default function App() {
       // Step 3: Update reception queue item (this creates OPD queue item automatically)
       if (receptionQueueId) {
         console.log('Updating reception queue item:', receptionQueueId);
-        const updateResp = await fetch(`http://localhost:8008/queue/reception/${encodeURIComponent(receptionQueueId)}`, {
+        const updateResp = await fetch(API_ENDPOINTS.QUEUE_RECEPTION_ITEM(receptionQueueId), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -421,7 +633,7 @@ export default function App() {
       } else {
         console.warn('No reception queue item found for patient, updating appointment directly');
         // Fallback: update appointment status directly if no queue item
-        const apptsResp = await fetch('http://localhost:8008/appointments');
+        const apptsResp = await fetch(API_ENDPOINTS.APPOINTMENTS);
         if (apptsResp.ok) {
           const apptsJson = await apptsResp.json();
           const appts = apptsJson.appointments || [];
@@ -431,7 +643,7 @@ export default function App() {
           );
           if (matched) {
             const idToUpdate = matched._id || matched.id || matched.appointmentId;
-            await fetch(`http://localhost:8008/appointments/${encodeURIComponent(idToUpdate)}`, {
+            await fetch(API_ENDPOINTS.APPOINTMENT(idToUpdate), {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ status: 'opd_pending' })
@@ -455,7 +667,11 @@ export default function App() {
 
       // Step 6: Clear active patient and reset mode
       setActivePatientData(null);
+      setIsPatientDischarged(false);
       setIsNewPatientMode(false);
+      
+      // Step 7: Return to the Hub
+      setCurrentView('login');
 
       alert(`Patient ${activePatientData.patientDetails.name} checked in and sent to OPD queue successfully!`);
     } catch (error: any) {
@@ -487,7 +703,7 @@ export default function App() {
       };
 
       console.log('Saving OPD data for patient:', regId);
-      const patientResp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(regId)}`, {
+      const patientResp = await fetch(API_ENDPOINTS.PATIENT(regId), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(opdPayload)
@@ -503,7 +719,7 @@ export default function App() {
       // IMPORTANT: Find the WAITING item, not a completed one from a previous visit
       let opdQueueId = null;
       try {
-        const queueResp = await fetch('http://localhost:8008/queue/opd');
+        const queueResp = await fetch(API_ENDPOINTS.QUEUE_OPD);
         if (queueResp.ok) {
           const queueData = await queueResp.json();
           const items = queueData.items || [];
@@ -524,7 +740,7 @@ export default function App() {
       // Step 3: Update OPD queue item (this creates doctor queue item automatically)
       if (opdQueueId) {
         console.log('Updating OPD queue item:', opdQueueId);
-        const updateResp = await fetch(`http://localhost:8008/queue/opd/${encodeURIComponent(opdQueueId)}`, {
+        const updateResp = await fetch(API_ENDPOINTS.QUEUE_OPD_ITEM(opdQueueId), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -572,6 +788,7 @@ export default function App() {
     try {
       // Step 1: Collect doctor data from activePatientData
       const doctorPayload: any = {
+        doctorName: currentUsername || 'Unknown',
         ophthalmologistExam: (activePatientData as any).ophthalmologistExamination || {},
         prescription: (activePatientData as any).medicationPrescribed || {},
         specialExamination: (activePatientData as any).specialExamination || {},
@@ -584,7 +801,7 @@ export default function App() {
 
       // Step 2: Save doctor data to patient document
       console.log('Saving doctor data for patient:', regId);
-      const patientResp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(regId)}`, {
+      const patientResp = await fetch(API_ENDPOINTS.PATIENT(regId), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(doctorPayload)
@@ -600,7 +817,7 @@ export default function App() {
       // IMPORTANT: Find the WAITING item, not a completed one from a previous visit
       let doctorQueueId = null;
       try {
-        const queueResp = await fetch('http://localhost:8008/queue/doctor');
+        const queueResp = await fetch(API_ENDPOINTS.QUEUE_DOCTOR);
         if (queueResp.ok) {
           const queueData = await queueResp.json();
           const items = queueData.items || [];
@@ -621,7 +838,7 @@ export default function App() {
       // Step 4: Update doctor queue item (this marks patient as discharged)
       if (doctorQueueId) {
         console.log('Updating doctor queue item:', doctorQueueId);
-        const updateResp = await fetch(`http://localhost:8008/queue/doctor/${encodeURIComponent(doctorQueueId)}`, {
+        const updateResp = await fetch(API_ENDPOINTS.QUEUE_DOCTOR_ITEM(doctorQueueId), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -665,6 +882,35 @@ export default function App() {
     // Optionally: clear persisted storage if implemented in future
     try { localStorage.removeItem('auth_token'); localStorage.removeItem('user_role'); } catch {}
   };
+
+
+    // Header show / hide on scroll
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+
+      // Always show header near top
+      if (currentScrollY < 10) {
+        setShowHeader(true);
+      }
+      // Scrolling down → hide
+      else if (currentScrollY > lastScrollY.current) {
+        setShowHeader(false);
+      }
+      // Scrolling up → show
+      else {
+        setShowHeader(true);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+
+
 
   // Apply theme changes to CSS custom properties
   useEffect(() => {
@@ -797,7 +1043,7 @@ export default function App() {
         e.preventDefault();
         setShowSearchResults(false);
         if (selectedIndex >= 0 && searchResults[selectedIndex]) {
-          loadPatientByRegistration(searchResults[selectedIndex].registrationId);
+          loadPatientByRegistration(searchResults[selectedIndex].registrationId, true);
         }
       } else if (e.key === 'Escape') {
         setShowSearchResults(false);
@@ -818,7 +1064,7 @@ export default function App() {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (selectedIndex >= 0 && searchResults[selectedIndex]) {
-        loadPatientByRegistration(searchResults[selectedIndex].registrationId);
+        loadPatientByRegistration(searchResults[selectedIndex].registrationId, true);
       } else {
         doSearch();
       }
@@ -843,7 +1089,7 @@ export default function App() {
     setIsSearching(true);
     setShowSearchResults(true);
     try {
-      const resp = await fetch(`http://localhost:8008/patients/search?q=${encodeURIComponent(q)}`);
+      const resp = await fetch(`${API_ENDPOINTS.PATIENTS_SEARCH}?q=${encodeURIComponent(q)}`);
       if (!resp.ok) throw new Error('Search failed');
       const data = await resp.json();
       setSearchResults(data.results || []);
@@ -903,14 +1149,83 @@ export default function App() {
     };
   }, [searchQuery, showSearchResults, userRole]);
 
-  const loadPatientByRegistration = async (registrationId?: string) => {
+  const loadPatientByRegistration = async (registrationId?: string, preserveClinical: boolean = false) => {
     if (!registrationId) return;
     try {
-      const resp = await fetch(`http://localhost:8008/patients/${encodeURIComponent(registrationId)}`);
+      const resp = await fetch(API_ENDPOINTS.PATIENT(registrationId));
       if (!resp.ok) throw new Error('Patient not found');
       const doc = await resp.json();
       const mapped = mapDocToPatientData(doc);
-      setActivePatientData(mapped);
+
+      // Task 2: Calculate total visits for navigation
+      // doc.visits contains past saved visits. 
+      const visits = Array.isArray(doc.visits) ? doc.visits : [];
+      // Sort visits by date (newest first) if not already sorted
+      const sortedVisits = [...visits].sort((a, b) => new Date(b.visitDate).getTime() - new Date(a.visitDate).getTime());
+      
+      setPatientHistory(sortedVisits);
+      setTotalVisits(sortedVisits.length + 1); // +1 for the current session
+      setVisitIndex(0); // Reset to current
+      setCurrentVisitDraft(null); // Clear any previous draft
+
+      if (preserveClinical) {
+        // Open full patient record including existing clinical data
+        setNewVisit(false);
+        setActivePatientData(mapped);
+        setCurrentView('dashboard');
+        setShowSearchResults(false);
+        setSearchQuery('');
+        return;
+      }
+
+      // For new visit: keep only personal details, clear all clinical data
+      setNewVisit(true);
+      const freshVisitData: PatientData = {
+        patientDetails: mapped.patientDetails,  // KEEP: patient info (name, age, phone, email, etc.)
+        // All clinical data is FRESH for new visit - not carried over
+        presentingComplaints: {
+          complaints: [],
+          history: { severity: '', onset: '', aggravating: '', relieving: '', associated: '' },
+          timeline: []
+        },
+        medicalHistory: {
+          medical: [],
+          surgical: [],
+          familyHistory: '',
+          socialHistory: { smoking: '', alcohol: '', exercise: '' }
+        },
+        drugHistory: {
+          allergies: [],
+          currentMeds: [],
+          compliance: { adherenceRate: '', missedDoses: '', lastRefill: '' },
+          previousMeds: ''
+        },
+        vitalSigns: {
+          temperature: { value: '', unit: 'C', time: '' },
+          pulse: { value: '', unit: 'bpm' },
+          respiratoryRate: { value: '', unit: 'breaths/min' },
+          bloodPressure: { systolic: '', diastolic: '', unit: 'mmHg' }
+        },
+        optometry: {
+          vision: { unaided: {}, withGlass: {}, withPinhole: {}, bestCorrected: {} },
+          autoRefraction: { ur: {}, dr: {} },
+          finalGlasses: { rightEye: {}, leftEye: {}, add: '', mDist: '' },
+          currentGlasses: {
+            rightEye: { sph: '', cyl: '', axis: '', va: '', add: '' },
+            leftEye: { sph: '', cyl: '', axis: '', va: '', add: '' }
+          },
+          oldGlass: {
+            rightEye: { sph: '', cyl: '', axis: '', va: '', add: '' },
+            leftEye: { sph: '', cyl: '', axis: '', va: '', add: '' }
+          },
+          additional: { gpAdvisedFor: '', gpAdvisedBy: '', useOfGlass: '', product: '' }
+        },
+        iop: { iopReadings: [] },
+        ophthalmicInvestigations: {},
+        systemicInvestigations: { bloodTests: [], lipidProfile: [], renalFunction: [], liverFunction: [], vitals: { bp: { value: '', unit: 'mmHg' }, rp: { value: '', unit: '' }, rbs: { value: '', unit: 'mg/dL' }, pulse: { value: '', unit: 'bpm' } } }
+      };
+      
+      setActivePatientData(freshVisitData);
       setCurrentView('dashboard');
       setShowSearchResults(false);
       setSearchQuery('');
@@ -993,10 +1308,14 @@ export default function App() {
 
   const visibleCards = useMemo(() => userRole ? CARD_ACCESS[userRole] : [], [userRole]);
 
-  const handleViewChange = (view: 'dashboard' | 'analytics' | 'billing' | 'login' | 'documents' | 'notifications' | 'settings' | 'patients' | 'appointments' | 'appointment-queue' | 'reception-queue' | 'opd-queue' | 'doctor-queue' | 'patient-history' | 'data-repair') => {
-    // If the user clicked the profile/login icon while authenticated, open settings/profile instead of the login screen
+  const handleViewChange = (view: 'dashboard' | 'analytics' | 'billing' | 'billing-dashboard' | 'individual-billing' | 'login' | 'documents' | 'notifications' | 'settings' | 'patients' | 'appointments' | 'appointment-queue' | 'reception-queue' | 'opd-queue' | 'doctor-queue' | 'patient-history' | 'data-repair' | 'pharmacy-billing' | 'medicine-management' | 'payment-setup' | 'organization-login' | 'admin-dashboard' | 'admin-data-management') => {
+    // If the user clicked the profile/login icon while authenticated
     if (view === 'login') {
-      if (isAuthenticated) {
+      // For clinical/reception roles, always show their respective Portal (which is the 'login' view)
+      if (isAuthenticated && (userRole === ROLES.RECEPTIONIST || userRole === 'reception' || userRole === 'opd' || userRole === 'doctor')) {
+        setCurrentView('login');
+      } else if (isAuthenticated) {
+        // For other roles (e.g. admin), show settings or analytics
         setCurrentView('settings');
       } else {
         setCurrentView('login');
@@ -1013,7 +1332,7 @@ export default function App() {
     }
 
     // Role-based queue access
-    if (view === 'reception-queue' && userRole && userRole !== 'receptionist' && userRole !== 'reception' && userRole !== 'admin' && userRole !== 'patient') {
+    if (view === 'reception-queue' && userRole && userRole !== 'receptionist' && userRole !== 'admin' && userRole !== 'patient') {
       alert('Only reception staff can access this queue');
       return;
     }
@@ -1034,6 +1353,7 @@ export default function App() {
     // Clear active patient when navigating to queue views (so dashboard starts empty)
     if (view === 'reception-queue' || view === 'opd-queue' || view === 'doctor-queue') {
       setActivePatientData(null);
+      setIsPatientDischarged(false);
     }
   };
 
@@ -1099,26 +1419,49 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
-  <Sidebar currentView={currentView} onViewChange={(view) => handleViewChange(view)} userRole={userRole || undefined} />
+  <Sidebar 
+    currentView={currentView} 
+    onViewChange={(view) => handleViewChange(view)} 
+    userRole={userRole || undefined} 
+    notificationCount={notificationCount}
+  />
 
       {/* Main Content */}
-      <div className="ml-16">
-        {/* Header */}
-        <header className="border-b border-[#2a2a2a] bg-[#0a0a0a] sticky top-0 z-40">
+      <div className="pt-16 transition-all duration-300">
+        {/* Navbar */}
+        <header
+          className="border-b border-[#2a2a2a] bg-[#0a0a0a] fixed top-0 left-0 w-full z-40 transition-transform duration-300 ease-in-out -translate-y-[calc(100%-8px)] hover:translate-y-0 shadow-[0_4px_24px_rgba(0,0,0,0.5)]"
+        >
+          {/* Hover Indicator Strip - shows where to hover */}
+          <div className="absolute left-1/2 bottom-1 -translate-x-1/2 w-32 h-1 bg-[#D4A574]/50 rounded-full opacity-50 pointer-events-none" />
+
           <div className="flex items-center justify-between px-6 py-4">
-            <div>
-              <EditableText
-                value={dashboardTitle}
-                onSave={setDashboardTitle}
-                className="text-white"
-                placeholder="Enter dashboard title"
-              />
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0">
+                <img 
+                  src="/logo.jpeg"
+                  alt="Chakravue AI Logo" 
+                  style={{ 
+                    width: '50%', 
+                    height: '100%',
+                    objectFit: 'cover' 
+                  }} 
+                />
+              </div>
+              <div>
+                <EditableText
+                  value={dashboardTitle}
+                  onSave={setDashboardTitle}
+                  className="text-white font-semibold"
+                  placeholder="Enter dashboard title"
+                />
               <EditableText
                 value={dashboardSubtitle}
                 onSave={setDashboardSubtitle}
                 className="text-[#8B8B8B] text-xs mt-1"
                 placeholder="Enter subtitle"
               />
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1209,7 +1552,7 @@ export default function App() {
                                         <tr
                                           key={r.registrationId || Math.random().toString(36).slice(2)}
                                           className={`hover:bg-[#070707] even:bg-[#060606] cursor-pointer border-b border-[#262626] ${selectedIndex === idx ? 'bg-[#111111] border-l-4 border-[#D4A574]' : ''}`}
-                                          onClick={() => loadPatientByRegistration(r.registrationId)}
+                                                                  onClick={() => loadPatientByRegistration(r.registrationId, true)}
                                           onMouseEnter={() => setSelectedIndex(idx)}
                                         >
                                           <td className="px-4 py-4 align-top border-r border-[#262626]">
@@ -1284,9 +1627,8 @@ export default function App() {
                 null
               ) : (
                 <>
-                  {currentView === 'reception-queue' ? null : null}
                   {/* Hide Fix Appointment for OPD and Doctor roles */}
-                  {userRole !== ROLES.OPD && userRole !== ROLES.DOCTOR && (
+                  {userRole !== ROLES.RECEPTIONIST && userRole !== ROLES.OPD && userRole !== ROLES.DOCTOR && (
                     <button
                       onClick={() => setCurrentView('appointments')}
                       className="flex items-center gap-2 px-3 py-2 bg-[#1a1a1a] text-white border border-[#2a2a2a] rounded-lg hover:bg-[#2a2a2a] transition-colors text-xs font-semibold"
@@ -1294,43 +1636,22 @@ export default function App() {
                       <CalendarPlus className="w-4 h-4" /> Fix Appointment
                     </button>
                   )}
-                  <button
-                    onClick={() => setCurrentView('appointment-queue')}
-                    className="flex items-center gap-2 px-3 py-2 bg-[#1a1a1a] text-white border border-[#2a2a2a] rounded-lg hover:bg-[#2a2a2a] transition-colors text-xs font-semibold"
-                  >
-                    <Layers className="w-4 h-4" /> Appointment Queue
-                  </button>
-                  <button
-                    onClick={() => setCurrentView('reception-queue')}
-                    className="flex items-center gap-2 px-3 py-2 bg-[#1a1a1a] text-white border border-[#2a2a2a] rounded-lg hover:bg-[#2a2a2a] transition-colors text-xs font-semibold"
-                  >
-                    <User className="w-4 h-4" /> Reception Queue
-                  </button>
-                  <button
-                    onClick={() => setCurrentView('opd-queue')}
-                    className="flex items-center gap-2 px-3 py-2 bg-[#1a1a1a] text-white border border-[#2a2a2a] rounded-lg hover:bg-[#2a2a2a] transition-colors text-xs font-semibold"
-                  >
-                    <Eye className="w-4 h-4" /> OPD Queue
-                  </button>
-                  <button
-                    onClick={() => setCurrentView('doctor-queue')}
-                    className="flex items-center gap-2 px-3 py-2 bg-[#1a1a1a] text-white border border-[#2a2a2a] rounded-lg hover:bg-[#2a2a2a] transition-colors text-xs font-semibold"
-                  >
-                    <Stethoscope className="w-4 h-4" /> Doctor Queue
-                  </button>
-                  {/* Severity legend */}
-                  <div className="ml-4 flex items-center gap-3 px-3 py-2 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-green-500 block" /> <span className="text-[#B8B8B8]">Normal</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-yellow-400 block" /> <span className="text-[#B8B8B8]">Warning</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-red-500 block" /> <span className="text-[#B8B8B8]">Critical</span>
-                    </div>
-                  </div>
                 </>
+              )}
+
+              {/* Severity legend - removed from header */}
+              {currentView !== 'login' && currentView !== 'dashboard' && (
+                <div className="flex items-center gap-3 px-3 py-2 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-green-500 block" /> <span className="text-[#B8B8B8]">Normal</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-yellow-400 block" /> <span className="text-[#B8B8B8]">Warning</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-red-500 block" /> <span className="text-[#B8B8B8]">Critical</span>
+                  </div>
+                </div>
               )}
 
               <div className="w-px h-6 bg-[#2a2a2a] mx-2"></div>
@@ -1353,13 +1674,9 @@ export default function App() {
                 </button>
               )}
 
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-[#8B8B8B]">UTC +0</span>
-                <span className="text-white">19:55</span>
-              </div>
+              <DeviceInfoDisplay />
             </div>
           </div>
-      {/* Demo role switcher removed — production builds should not expose role switching UI here */}
         </header>
 
         {/* Dashboard Grid */}
@@ -1384,60 +1701,332 @@ export default function App() {
           {/* Content with relative positioning */}
           <div className="relative z-10">
             {currentView === 'login' ? (
-              <UserLoginView onAuthSuccess={(user) => {
-                // user.role expected like 'receptionist' | 'opd' | 'doctor' | 'patient'
-                const roleStr = (user.role || '').toLowerCase();
-                if (roleStr === 'receptionist' || roleStr === 'opd' || roleStr === 'doctor' || roleStr === 'patient') {
-                  setUserRole(roleStr as UserRole);
-                } else {
-                  setUserRole(ROLES.RECEPTIONIST);
-                }
-                // mark authenticated and open dashboard
-                setIsAuthenticated(true);
-                // For receptionist and OPD, start with empty dashboard. Doctor gets default data
-                if (roleStr === 'receptionist' || roleStr === 'opd') {
-                  setActivePatientData(null);
-                } else {
-                  setActivePatientData(defaultPatientData);
-                }
-                setCurrentView('dashboard');
-              }} />
-            ) : currentView === 'dashboard' && activePatientData ? (
-              <>
-                {/* Row 1 - Read-only for OPD, Editable for Receptionist */}
-                <div className="grid grid-cols-4 gap-6 mb-6">
-                  {renderCard('PatientDetailsCard', PatientDetailsCard, { data: activePatientData.patientDetails, updateData: updateActivePatientData, displaySource: 'recent', isEditable: userRole !== ROLES.OPD })}
-                  {renderCard('VitalSignsCard', VitalSignsCard, { data: activePatientData.presentingComplaints, updateData: updateActivePatientData, isEditable: userRole !== ROLES.OPD })}
-                  {renderCard('AppointmentsCard', AppointmentsCard, { data: activePatientData.medicalHistory, updateData: updateActivePatientData, isEditable: userRole !== ROLES.OPD })}
-                  {renderCard('MedicationsCard', MedicationsCard, { data: activePatientData.drugHistory, updateData: updateActivePatientData, isEditable: userRole !== ROLES.OPD })}
+              isAuthenticated && (userRole === ROLES.RECEPTIONIST || userRole === 'reception') ? (
+                <ReceptionistPortal 
+                  username={currentUsername || 'Receptionist'} 
+                  onLogout={handleLogout}
+                  onViewChange={setCurrentView}
+                  onPatientSelected={(selected) => {
+                    // Logic to load patient by registration ID and switch to dashboard
+                    const regId = selected.patientRegistrationId || selected.registrationId;
+                    if (regId && regId !== 'Not Assigned') {
+                      loadPatientByRegistration(regId, true);
+                    } else {
+                      // Fallback for appointments without registration IDs yet
+                      setActivePatientData({
+                        ...JSON.parse(JSON.stringify(defaultPatientData)),
+                        patientDetails: {
+                          ...defaultPatientData.patientDetails,
+                          name: selected.patientName || selected.name || 'New Patient',
+                          registrationId: 'Not Assigned'
+                        }
+                      });
+                      setCurrentView('dashboard');
+                    }
+                  }}
+                />
+              ) : isAuthenticated && (userRole === 'opd' || userRole === 'doctor') ? (
+                <OpdPortal 
+                  username={currentUsername || 'Clinic Staff'} 
+                  userRole={userRole}
+                  onLogout={handleLogout}
+                  onViewChange={setCurrentView}
+                  onPatientSelected={(selected) => {
+                    const regId = selected.patientRegistrationId || selected.registrationId;
+                    if (regId && regId !== 'Not Assigned') {
+                      loadPatientByRegistration(regId, true);
+                    } else {
+                      setActivePatientData({
+                        ...JSON.parse(JSON.stringify(defaultPatientData)),
+                        patientDetails: {
+                          ...defaultPatientData.patientDetails,
+                          name: selected.patientName || selected.name || 'New Patient',
+                          registrationId: 'Not Assigned'
+                        }
+                      });
+                      setCurrentView('dashboard');
+                    }
+                  }}
+                />
+              ) : (
+                <UserLoginView 
+                  onAuthSuccess={(user) => {
+                    // user.role expected like 'receptionist' | 'opd' | 'doctor' | 'patient'
+                    const roleStr = (user.role || '').toLowerCase();
+                    if (roleStr === 'receptionist' || roleStr === 'opd' || roleStr === 'doctor' || roleStr === 'patient') {
+                      setUserRole(roleStr as UserRole);
+                    } else {
+                      setUserRole(ROLES.RECEPTIONIST);
+                    }
+                    // Store the logged-in username
+                    setCurrentUsername(user.username);
+                    // mark authenticated and open dashboard
+                    setIsAuthenticated(true);
+                    // For receptionist and OPD, start with empty dashboard. Doctor gets default data
+                    if (roleStr === 'receptionist' || roleStr === 'opd') {
+                      setActivePatientData(null);
+                    } else {
+                      setActivePatientData(defaultPatientData);
+                    }
+                    
+                    // All clinical roles now start at their portal (login view)
+                    if (roleStr === 'receptionist' || roleStr === 'reception' || roleStr === 'opd' || roleStr === 'doctor') {
+                      setCurrentView('login');
+                    } else {
+                      setCurrentView('dashboard');
+                    }
+                  }}
+                  onNavigate={(view) => setCurrentView(view)}
+                />
+              )
+            ) : currentView === 'payment-setup' ? (
+              <PaymentSetupView />
+            ) : currentView === 'organization-login' ? (
+              <OrganizationLoginView 
+                onLoginSuccess={(data) => {
+                  setIsAuthenticated(true);
+                  setCurrentView('dashboard');
+                }}
+              />
+            ) : currentView === 'admin-dashboard' ? (
+              <AdminDashboardView onNavigate={(view) => setCurrentView(view)} />
+            ) : currentView === 'admin-data-management' ? (
+              <AdminDataManagementView />
+            ) : currentView === 'telemedicine' ? (
+              <TelemedicineView 
+                 patientId={activePatientData?.patientDetails.registrationId}
+                 patientName={activePatientData?.patientDetails.name}
+                 doctorName={currentUsername || 'Doctor'}
+              />
+            ) : (currentView === 'dashboard' || currentView === 'opd-queue' || currentView === 'doctor-queue') ? (
+              <div className="flex overflow-hidden" style={{ height: 'calc(100vh - 7rem)' }}>
+                {/* Unified Sidebar Queue for Dashboard - Ensures patients are "Visible" once pushed */}
+                <div 
+                  className="border-r border-[#1a1a1a] bg-[#050505] flex flex-col shrink-0"
+                  style={{ width: sidebarWidth }}
+                >
+                  {isAuthenticated && (userRole === 'opd' || userRole === 'doctor' || userRole === ROLES.RECEPTIONIST || userRole === 'reception') ? (
+                    <div className="flex-1 flex flex-col overflow-y-auto p-4 custom-scrollbar">
+                      <OperationsCenter 
+                        compact={true}
+                        userRole={userRole}
+                        onPatientSelected={(selected) => {
+                              const regId = selected.patientRegistrationId || selected.registrationId;
+                              // Check if patient is discharged
+                              const discharged = selected.isDischargedPatient || selected.level === 'Discharged';
+                              setIsPatientDischarged(discharged);
+                              if (regId && regId !== 'Not Assigned') {
+                                loadPatientByRegistration(regId, true);
+                              }
+                            }}
+                        onNavigateToPatient={(patient) => {
+                          const regId = patient.patientRegistrationId || patient.registrationId;
+                          // Check if patient is discharged
+                          const discharged = patient.isDischargedPatient || patient.level === 'Discharged';
+                          setIsPatientDischarged(discharged);
+                          if (regId && regId !== 'Not Assigned') {
+                            loadPatientByRegistration(regId, true);
+                          }
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="p-8 text-center text-[#444]">
+                      <ClipboardList className="w-10 h-10 mx-auto mb-4 opacity-20" />
+                      <p className="text-xs uppercase tracking-widest font-bold">Standard Dashboard</p>
+                    </div>
+                  )}
                 </div>
 
-                {/* Row 2 - Editable for all */}
-                <div className="grid grid-cols-4 gap-6 mb-6">
-                  {renderCard('OptometryCard', OptometryCard, { data: activePatientData.optometry, updateData: updateActivePatientData, isEditable: true })}
-                  {renderCard('IOPCard', IOPCard, { data: activePatientData.iop, updateData: updateActivePatientData, isEditable: true })}
-                  {renderCard('OphthalmicInvestigationsCard', OphthalmicInvestigationsCard, { data: activePatientData.ophthalmicInvestigations, updateData: updateActivePatientData, isEditable: true })}
-                  {renderCard('SystemicInvestigationsCard', SystemicInvestigationsCard, { data: activePatientData.systemicInvestigations, updateData: updateActivePatientData, isEditable: true })}
+                {/* Resizer Handle */}
+                <div
+                    className="w-1 bg-[#2a2a2a] hover:bg-[#D4A574] cursor-col-resize transition-colors z-50 flex items-center justify-center group shrink-0 select-none"
+                    onMouseDown={startResizing}
+                >
+                    <div className="h-8 w-0.5 bg-[#444] rounded-full group-hover:bg-white transition-colors opacity-0 group-hover:opacity-100" />
                 </div>
 
-                {/* Row 3 */}
-                <div className="grid grid-cols-4 gap-6">
-                    {renderCard('OphthalmologistExaminationCard', OphthalmologistExaminationCard, { data: activePatientData.ophthalmologistExamination, updateData: updateActivePatientData })}
-                    {renderCard('SpecialExaminationCard', SpecialExaminationCard, { data: activePatientData.specialExamination, updateData: updateActivePatientData })}
-                    {renderCard('MedicationPrescribedCard', MedicationPrescribedCard, { data: activePatientData.medicationPrescribed, updateData: updateActivePatientData })}
-                    {renderCard('InvestigationsSurgeriesCard', InvestigationsSurgeriesCard, { data: activePatientData.investigationsSurgeries, updateData: updateActivePatientData })}
+                {/* Main Content Area */}
+                <div className="flex-1 flex flex-col overflow-hidden bg-[url('/eye-bg.png')] bg-no-repeat bg-right-top bg-fixed bg-opacity-5">
+                  <div className="flex-1 p-8 overflow-y-auto scrollbar-hide">
+                    {activePatientData ? (
+                      <>
+                        <div className="mb-8 flex items-center justify-between">
+                          <div>
+                            <p className="text-[10px] font-bold text-[#D4A574] uppercase tracking-[0.3em] mb-1">Active Documentation</p>
+                            <div className="flex items-center gap-4">
+                              <h2 className="text-3xl font-bold text-white tracking-tight">{activePatientData.patientDetails.name}</h2>
+                              {/* History Navigation for Doctors - Global for all cards */}
+                              {userRole === ROLES.DOCTOR && totalVisits > 1 && (
+                                <div className="flex items-center gap-1 bg-[#1a1a1a] rounded-lg p-1 border border-[#2a2a2a] ml-2">
+                                    <button 
+                                      onClick={handlePrevVisit}
+                                      disabled={visitIndex >= totalVisits - 1}
+                                      className="p-1 hover:bg-[#2a2a2a] rounded text-[#8B8B8B] disabled:opacity-30 disabled:cursor-not-allowed hover:text-white transition-colors"
+                                      title="Previous Visit (Older)"
+                                    >
+                                      <ChevronLeft className="w-5 h-5" />
+                                    </button>
+                                    <span className="text-[10px] font-mono font-bold text-[#D4A574] px-2 min-w-[60px] text-center uppercase tracking-wide">
+                                      {visitIndex === 0 ? 'Current' : `Visit -${visitIndex}`}
+                                    </span>
+                                    <button 
+                                      onClick={handleNextVisit}
+                                      disabled={visitIndex === 0}
+                                      className="p-1 hover:bg-[#2a2a2a] rounded text-[#8B8B8B] disabled:opacity-30 disabled:cursor-not-allowed hover:text-white transition-colors"
+                                      title="Next Visit (Newer)"
+                                    >
+                                      <ChevronRight className="w-5 h-5" />
+                                    </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                             {/* Contextual Action Button based on Role - Hidden when patient is discharged */}
+                             {userRole === ROLES.RECEPTIONIST && !isPatientDischarged && (
+                                <button
+                                  onClick={handleReceptionCompleteCheckIn}
+                                  className="flex items-center gap-2 px-6 py-3 bg-[#D4A574] text-[#0a0a0a] rounded-2xl hover:bg-[#C9955E] transition-all text-sm font-bold shadow-xl"
+                                >
+                                  <CheckCircle className="w-4 h-4" /> Save & Pass to OPD
+                                </button>
+                             )}
+                             {userRole === ROLES.OPD && !isPatientDischarged && (
+                                <button
+                                  onClick={handleOPDSave}
+                                  className="flex items-center gap-2 px-6 py-3 bg-[#D4A574] text-[#0a0a0a] rounded-2xl hover:bg-[#C9955E] transition-all text-sm font-bold shadow-xl"
+                                >
+                                  <CheckCircle className="w-4 h-4" /> Move to Doctor
+                                </button>
+                             )}
+                             {userRole === ROLES.DOCTOR && !isPatientDischarged && (
+                                <button
+                                  onClick={handleDoctorSave}
+                                  className="flex items-center gap-2 px-6 py-3 bg-[#D4A574] text-[#0a0a0a] rounded-2xl hover:bg-[#C9955E] transition-all text-sm font-bold shadow-xl"
+                                >
+                                  <CheckCircle className="w-4 h-4" /> Finalize & Discharge
+                                </button>
+                             )}
+
+                             {/* Close button to clear active record */}
+                             <button
+                               onClick={() => {
+                                 if (confirm('Close current patient file? Any unsaved changes will be lost.')) {
+                                   setActivePatientData(null);
+                                   setIsPatientDischarged(false);
+                                   // For clinical roles, go back to portal
+                                   if (userRole === 'receptionist' || userRole === 'reception' || userRole === 'opd' || userRole === 'doctor') {
+                                     setCurrentView('login');
+                                   }
+                                 }
+                               }}
+                               className="p-3 text-[#555] hover:text-white hover:bg-[#1a1a1a] rounded-2xl transition-all"
+                               title="Close Patient File"
+                             >
+                                <X className="w-5 h-5" />
+                             </button>
+                          </div>
+                        </div>
+
+                        {/* When new visit: ONLY show Personal Details Card */}
+                        {newVisit ? (
+                          <div className="grid grid-cols-4 gap-6 mb-6">
+                            {renderCard('PatientDetailsCard', PatientDetailsCard, { data: activePatientData.patientDetails, updateData: updateActivePatientData, isEditable: userRole === ROLES.RECEPTIONIST })}
+                          </div>
+                        ) : (
+                          <>
+                            {/* Discharged Patient Banner */}
+                            {isPatientDischarged && (
+                              <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center gap-4">
+                                <div className="w-10 h-10 bg-amber-500/20 rounded-xl flex items-center justify-center">
+                                  <span className="text-amber-500 text-lg">🔒</span>
+                                </div>
+                                <div>
+                                  <p className="text-amber-500 font-bold text-sm">Read-Only Mode - Patient Discharged</p>
+                                  <p className="text-amber-500/70 text-xs">This visit has been completed. To add new data, book a new appointment.</p>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="grid gap-6 mb-6" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+                              {renderCard('PatientDetailsCard', PatientDetailsCard, { data: activePatientData.patientDetails, updateData: updateActivePatientData, isEditable: !isPatientDischarged && userRole === ROLES.RECEPTIONIST })}
+                              {renderCard('VitalSignsCard', VitalSignsCard, { 
+                                data: activePatientData.presentingComplaints, 
+                                updateData: updateActivePatientData, 
+                                isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.RECEPTIONIST),
+                                // Task 2: Visit Navigation (Doctor only)
+                                showVisitNav: userRole === 'doctor',
+                                visitIndex: visitIndex,
+                                totalVisits: totalVisits,
+                                onPrevVisit: () => setVisitIndex(prev => Math.min(prev + 1, totalVisits - 1)),
+                                onNextVisit: () => setVisitIndex(prev => Math.max(prev - 1, 0)),
+                                isViewingPastVisit: visitIndex > 0,
+                                fullScreen: true
+                              })}
+                              {renderCard('AppointmentsCard', AppointmentsCard, { data: activePatientData.medicalHistory, updateData: updateActivePatientData, isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.RECEPTIONIST) })}
+                              {renderCard('MedicationsCard', MedicationsCard, { data: activePatientData.drugHistory, updateData: updateActivePatientData, isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.RECEPTIONIST) })}
+                            </div>
+
+                            <div className="grid gap-6 mb-6" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+                              {renderCard('OptometryCard', OptometryCard, { 
+                                data: activePatientData.optometry, 
+                                updateData: updateActivePatientData, 
+                                isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.DOCTOR),
+                                // Task 2: Visit Navigation (Doctor only)
+                                showVisitNav: userRole === 'doctor',
+                                visitIndex: visitIndex,
+                                totalVisits: totalVisits,
+                                onPrevVisit: () => setVisitIndex(prev => Math.min(prev + 1, totalVisits - 1)),
+                                onNextVisit: () => setVisitIndex(prev => Math.max(prev - 1, 0)),
+                                isViewingPastVisit: visitIndex > 0
+                              })}
+                              {renderCard('IOPCard', IOPCard, { data: activePatientData.iop, updateData: updateActivePatientData, isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.DOCTOR) })}
+                              {renderCard('OphthalmicInvestigationsCard', OphthalmicInvestigationsCard, { data: activePatientData.ophthalmicInvestigations, updateData: updateActivePatientData, isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.DOCTOR) })}
+                              {renderCard('SystemicInvestigationsCard', SystemicInvestigationsCard, { data: activePatientData.systemicInvestigations, updateData: updateActivePatientData, isEditable: !isPatientDischarged && (userRole === ROLES.OPD || userRole === ROLES.DOCTOR) })}
+                            </div>
+                            
+                            <div className="grid gap-6 mb-6" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+                                {renderCard('OphthalmologistExaminationCard', OphthalmologistExaminationCard, { data: activePatientData.ophthalmologistExamination, updateData: updateActivePatientData, isEditable: !isPatientDischarged && userRole === ROLES.DOCTOR })}
+                                {renderCard('SpecialExaminationCard', SpecialExaminationCard, { data: activePatientData.specialExamination, updateData: updateActivePatientData, isEditable: !isPatientDischarged && userRole === ROLES.DOCTOR })}
+                                {renderCard('MedicationPrescribedCard', MedicationPrescribedCard, { data: activePatientData.medicationPrescribed, updateData: updateActivePatientData, isEditable: !isPatientDischarged && userRole === ROLES.DOCTOR })}
+                                {renderCard('InvestigationsSurgeriesCard', InvestigationsSurgeriesCard, { data: activePatientData.investigationsSurgeries, updateData: updateActivePatientData, isEditable: !isPatientDischarged && userRole === ROLES.DOCTOR })}
+                            </div>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <div className="h-full flex flex-col items-center justify-center text-center text-[#8B8B8B]">
+                        <div className="w-20 h-20 rounded-[32px] bg-[#0f0f0f] border border-[#1a1a1a] flex items-center justify-center mb-8 shadow-2xl">
+                          <Search className="w-10 h-10 opacity-20 text-[#D4A574]" />
+                        </div>
+                        <h2 className="text-2xl font-light text-white mb-3 tracking-wide">Ready for Arrivals</h2>
+                        <p className="max-w-xs text-xs leading-relaxed opacity-60 uppercase tracking-widest font-bold">
+                          Select a patient from the {userRole === 'opd' ? 'OPD' : 'Clinic'} queue on the left to start documentation.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </>
-            ) : currentView === 'dashboard' && !activePatientData ? (
-              <div className="text-center text-[#8B8B8B]">
-                <p>Search for a patient or create a new one to begin.</p>
               </div>
             ) : currentView === 'analytics' ? (
               <AnalyticsView registrationId={activePatientData?.patientDetails.registrationId} />
             ) : currentView === 'billing' ? (
               <BillingView registrationId={activePatientData?.patientDetails.registrationId} />
-            ) : currentView === 'patients' ? (
-              <PatientsListView />
+            ) : currentView === 'billing-dashboard' ? (
+              <BillingDashboardView 
+                onBillingClick={(regId) => {
+                  // Find patient data or just set regId
+                  setLastSavedRegistrationId(regId);
+                  setCurrentView('individual-billing');
+                }}
+              />
+            ) : currentView === 'individual-billing' ? (
+              <IndividualBillingView 
+                registrationId={lastSavedRegistrationId || activePatientData?.patientDetails?.registrationId} 
+                onBack={() => setCurrentView('billing-dashboard')}
+                currentUser={currentUsername || 'Admin'}
+              />
             ) : currentView === 'appointments' ? (
               <AppointmentBookingView />
             ) : currentView === 'appointment-queue' ? (
@@ -1482,12 +2071,19 @@ export default function App() {
                 const computedPatientName = activePatientData?.patientDetails?.name || undefined;
                 return <DocumentsView patientRegistrationId={computedPatientRegistrationId} patientName={computedPatientName} />;
               })()
+            ) : currentView === 'pharmacy-billing' ? (
+              <PharmacyBillingView 
+                registrationId={activePatientData?.patientDetails?.registrationId}
+                patientName={activePatientData?.patientDetails?.name}
+              />
+            ) : currentView === 'medicine-management' ? (
+              <MedicineManagementView />
             ) : currentView === 'patient-history' ? (
               <PatientHistoryView />
             ) : currentView === 'data-repair' ? (
               <DataRepairView />
             ) : currentView === 'settings' ? (
-              <SettingsView appSettings={appSettings} setAppSettings={setAppSettings} />
+              <SettingsView appSettings={appSettings} setAppSettings={setAppSettings} username={currentUsername || undefined} userRole={userRole || undefined} />
             ) : (
               <NotificationsView />
             )}
